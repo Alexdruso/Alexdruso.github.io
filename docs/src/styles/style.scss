@@ -878,6 +878,8 @@ footer {
   --board-snake: #4CAF50;
   --board-snake-head: #388E3C;
   --board-food: #FF5722;
+  --board-hint: #00897b;
+  --board-hint-off: #d32f2f;
 
   max-width: 800px;
   margin: 0 auto;
@@ -1048,7 +1050,7 @@ footer {
   color: $gray;
 }
 
-.speed-btn {
+.speed-btn, .view-btn {
   padding: 0.35rem 0.8rem;
   font-size: 0.9rem;
   border: none;
@@ -1068,27 +1070,97 @@ footer {
   }
 }
 
-.ai-stats {
+.ai-table {
+  border-collapse: collapse;
+  font-size: 0.85rem;
+  font-variant-numeric: tabular-nums;
+  color: $darkGray;
+
+  th, td {
+    padding: 0.2rem 0.5rem;
+    text-align: right;
+  }
+
+  thead th {
+    font-size: 0.75rem;
+    font-weight: normal;
+    color: $gray;
+  }
+
+  thead th:first-child,
+  tbody th {
+    text-align: left;
+  }
+
+  tbody th {
+    font-weight: normal;
+    white-space: nowrap;
+  }
+
+  td {
+    font-weight: bold;
+  }
+}
+
+// Series swatches double as the chart legend
+.ai-swatch {
+  display: inline-block;
+  width: 0.8em;
+  height: 0.8em;
+  margin-right: 0.4em;
+  border-radius: 2px;
+  vertical-align: -0.05em;
+}
+
+.ai-swatch-self { background-color: $accentBlue; }
+.ai-swatch-student { background-color: #00897b; }
+
+.ai-note {
+  margin: 0;
+  font-size: 0.8rem;
+  line-height: 1.45;
+  color: $gray;
+  text-align: left;
+}
+
+// Teaching panel (human mode)
+.teach-panel {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.75rem;
+  width: 100%;
+  max-width: 400px;
+
+  &[hidden] {
+    display: none;
+  }
+}
+
+.teach-toggles {
   display: flex;
   flex-wrap: wrap;
   justify-content: center;
-  gap: 0.4rem 1.4rem;
+  gap: 0.4rem 1.2rem;
+  font-size: 0.9rem;
+  color: $darkGray;
+
+  label {
+    cursor: pointer;
+  }
 }
 
-.ai-stat {
+.teach-stats {
   display: flex;
-  flex-direction: column;
-  min-width: 3.2rem;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.2rem 1.2rem;
+  font-size: 0.85rem;
+  font-variant-numeric: tabular-nums;
+  color: $gray;
 
-  .ai-stat-value {
-    font-size: 1.1rem;
-    font-weight: bold;
+  strong {
     color: $darkGray;
-  }
-
-  .ai-stat-label {
-    font-size: 0.75rem;
-    color: $gray;
   }
 }
 
@@ -1096,8 +1168,8 @@ footer {
   // Sparkline colors — read by the canvas JS at runtime so it follows the theme
   --spark-bg: #{$white};
   --spark-grid: #{$lightGray};
-  --spark-raw: #{rgba($accentBlue, 0.35)};
-  --spark-avg: #{$accentBlue};
+  --spark-self: #{$accentBlue};
+  --spark-student: #00897b;
   --spark-text: #{$gray};
 
   width: 100%;
@@ -1111,7 +1183,7 @@ footer {
   }
 }
 
-#resetBrainButton {
+.small-btn {
   padding: 0.35rem 0.8rem;
   font-size: 0.9rem;
   border: none;
@@ -1133,6 +1205,8 @@ footer {
     --board-snake: #66bb6a;
     --board-snake-head: #a5d6a7;
     --board-food: #ff7043;
+    --board-hint: #4db6ac;
+    --board-hint-off: #ef5350;
   }
 
   .game-description {
@@ -1161,7 +1235,7 @@ footer {
     color: $dark-gray;
   }
 
-  .speed-btn {
+  .speed-btn, .view-btn {
     background-color: $dark-border;
     color: $dark-text;
 
@@ -1171,21 +1245,38 @@ footer {
     }
   }
 
-  .ai-stat {
-    .ai-stat-value {
-      color: $dark-text;
-    }
+  .ai-table {
+    color: $dark-text;
 
-    .ai-stat-label {
+    thead th {
       color: $dark-gray;
+    }
+  }
+
+  .ai-swatch-self { background-color: $dark-accent; }
+  .ai-swatch-student { background-color: #4db6ac; }
+
+  .ai-note {
+    color: $dark-gray;
+  }
+
+  .teach-toggles {
+    color: $dark-text;
+  }
+
+  .teach-stats {
+    color: $dark-gray;
+
+    strong {
+      color: $dark-text;
     }
   }
 
   .ai-spark {
     --spark-bg: #11131c;
     --spark-grid: #{$dark-border};
-    --spark-raw: #{rgba($dark-accent, 0.4)};
-    --spark-avg: #{$dark-accent};
+    --spark-self: #{$dark-accent};
+    --spark-student: #4db6ac;
     --spark-text: #{$dark-gray};
 
     canvas {
@@ -1193,7 +1284,7 @@ footer {
     }
   }
 
-  #resetBrainButton {
+  .small-btn {
     background-color: $dark-border;
     color: $dark-text;
   }
