@@ -14,7 +14,7 @@
 //   <slug>-light.png, <slug>-dark.png, index-light.png (the /study-notes/ list)
 //
 // Why this shape: a study note is a visual web page whose whole point is the
-// interactive demos and the cyan/teal theming in BOTH light and dark mode. The
+// interactive demos and the theming in BOTH light and dark mode. The
 // only way to verify a new note is to render it and look at it. This script does
 // exactly that with zero global tooling: it serves the built dist/ over a local
 // http server and drives a headless Chrome (puppeteer-core + the

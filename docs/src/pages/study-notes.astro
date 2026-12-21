@@ -370,13 +370,21 @@ import { notes, formatDate } from '../lib/notes';
       var ctx = canvas.getContext('2d');
       if (!ctx) continue;
       var t = tokens(canvas.parentElement);
-      var w = canvas.width, hh = canvas.height;
+      // Size the bitmap to the box it is shown in, so circles stay round, and
+      // draw in units where every thumbnail is 220 tall.
+      var box = canvas.getBoundingClientRect(), dpr = window.devicePixelRatio || 1;
+      if (!box.width || !box.height) continue;
+      canvas.width = Math.round(box.width * dpr);
+      canvas.height = Math.round(box.height * dpr);
+      var hh = 220, w = hh * box.width / box.height;
+      ctx.setTransform(canvas.width / w, 0, 0, canvas.height / hh, 0, 0);
       frame(ctx, w, hh, t);
       pick(canvas.getAttribute('data-slug') || '')(ctx, w, hh, t);
     }
   }
 
   drawAll();
+  window.addEventListener('resize', drawAll);
   new MutationObserver(drawAll).observe(document.body, { attributes: true, attributeFilter: ['class'] });
 })();
 </script>

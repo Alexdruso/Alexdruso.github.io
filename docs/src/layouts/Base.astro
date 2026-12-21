@@ -13,8 +13,10 @@ interface Props {
   title?: string;
   excerpt?: string;
   article?: boolean;
+  /** The home page: full-width sections, and the name only in its own heading. */
+  home?: boolean;
 }
-const { title, excerpt, article } = Astro.props;
+const { title, excerpt, article, home } = Astro.props;
 const path = Astro.url.pathname;
 ---
 <!DOCTYPE html>
@@ -40,7 +42,7 @@ const path = Astro.url.pathname;
     <link rel="alternate" type="application/atom+xml" title={`${SITE.name} - ${SITE.description}`} href="/feed.xml" />
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Source+Serif+4:ital,opsz,wght@0,8..60,400;0,8..60,600;1,8..60,400;1,8..60,600&family=Source+Sans+3:wght@400;600&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=STIX+Two+Text:ital,wght@0,400;0,500;0,600;1,400;1,600&family=Source+Sans+3:wght@400;600&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/5.15.4/css/all.min.css">
     <slot name="head" />
   </head>
@@ -55,38 +57,30 @@ const path = Astro.url.pathname;
         document.body.classList.add('dark-theme');
       }
     </script>
-    <div class="wrapper-masthead">
+    <div class={home ? 'wrapper-masthead is-home' : 'wrapper-masthead'}>
       <div class="container">
-        <header class="masthead clearfix">
-          <a href="/" class="site-avatar">
-            <!-- Shown at 100px: 2x variants instead of the full-size photo,
-                 which stays the og:image (social previews want a large one). -->
-            <picture>
-              <source srcset="/images/me-200.webp" type="image/webp" />
-              <img src="/images/me-200.jpg" width="100" height="100" alt={SITE.name} />
-            </picture>
-          </a>
+        <header class="masthead">
+          {!home && <a href="/" class="site-name">{SITE.name}</a>}
 
-          <div class="site-info">
-            <h1 class="site-name"><a href="/">{SITE.name}</a></h1>
-            <p class="site-description">{SITE.description}</p>
-          </div>
-
-          <nav>
-            {navigation.map((item) => (
-              <a href={item.url} class={path === item.url ? 'active' : undefined}>
-                {item.icon && <i class={`fas ${item.icon}`}></i>}{' '}{item.title}
-              </a>
+          <nav aria-label="Main">
+            {navigation.filter((item) => item.url !== '/').map((item) => (
+              <a href={item.url} class={path === item.url ? 'active' : undefined} aria-current={path === item.url ? 'page' : undefined}>{item.title}</a>
             ))}
-            <button class="nav-search" aria-label="Search the site (Ctrl+K or ⌘K)">
-              <i class="fas fa-search"></i><span class="nav-search-label">Search</span><kbd>⌘K</kbd>
-            </button>
           </nav>
+
+          <div class="site-tools">
+            <button class="nav-search" aria-label="Search the site (Ctrl+K or ⌘K)" title="Search (Ctrl+K or ⌘K)">
+              <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"></circle><path d="M16.5 16.5L21 21"></path></svg>
+            </button>
+            <button class="theme-toggle" aria-label="Toggle dark mode" title="Toggle dark mode">
+              <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path></svg>
+            </button>
+          </div>
         </header>
       </div>
     </div>
 
-    <div id="main" role="main" class="container">
+    <div id="main" role="main" class={home ? undefined : 'container'}>
       <slot />
     </div>
 
@@ -97,12 +91,6 @@ const path = Astro.url.pathname;
         </footer>
       </div>
     </div>
-
-    <button class="theme-toggle" aria-label="Toggle dark mode">
-      <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-        <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>
-      </svg>
-    </button>
 
     <!-- Theme switcher (the saved theme is applied at the top of <body>). -->
     <script is:inline>
