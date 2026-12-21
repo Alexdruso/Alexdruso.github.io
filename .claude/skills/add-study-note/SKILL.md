@@ -4,7 +4,7 @@ description: Add, write, or preview an interactive "Study Note" blog post for th
 ---
 
 A Study Note is a standalone interactive HTML page (`docs/src/notes/YYYY-MM-DD-slug.html`)
-with embedded SVG/canvas demos and vanilla JS, sharing one cyan/teal design system.
+with embedded SVG/canvas demos and vanilla JS, sharing one Prussian-blue design system.
 Authoring one = write the HTML following the design rules, then **render it in a real
 browser and look at it in both light and dark** — that visual check is the whole point
 and the only reliable verification. The harness is
@@ -98,7 +98,7 @@ This builds the site and writes three PNGs to
 | `my-topic-dark.png`  | the note in dark mode (full page) |
 | `index-light.png`    | the `/study-notes/` index — confirm the new note appears with its excerpt |
 
-**Look at all three.** Verify: demos render, the curve/chart uses the cyan accent, dark
+**Look at all three.** Verify: demos render, the curve/chart uses the blue accent, dark
 mode is dark (not a light page on a dark frame), and the note is listed on the index.
 Re-run after edits; pass `--no-build` to re-screenshot without rebuilding.
 
@@ -109,7 +109,7 @@ cd docs && npm run dev   # → http://localhost:4321/, reloads on save
 ```
 
 Useless in this headless container (no display), but it's the live-reload loop a human
-uses locally. Toggle the theme with the bottom-right button.
+uses locally. Toggle the theme with the button in the header.
 
 ## Gotchas
 

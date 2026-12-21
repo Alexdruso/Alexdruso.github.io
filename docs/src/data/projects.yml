@@ -17,9 +17,9 @@
     - name: "S6E7 — Student health risk (in progress)"
       url: "https://github.com/Alexdruso/data-science-stuff/tree/main/playground-series-s6e7"
       summary: "Three-class, balanced-accuracy task with missing values in every feature. A decision-corrected GBDT blend at 0.9497 public; adversarial-validation-weighted OOF vetoes candidates whose gains sit outside the test-like region."
-    - name: "S6E6 — Stellar class, 12th / 2,817"
+    - name: "S6E6 — Stellar class"
       url: "https://github.com/Alexdruso/data-science-stuff/tree/main/playground-series-s6e6"
-      summary: "Up from 407th public. Diverse models — quantile-bin target encoding, a from-scratch RealMLP on a logit-adjusted loss, a QSO/STAR cascade — took a 0.9662 GBDT plateau to ~0.9705."
+      summary: "Diverse models — quantile-bin target encoding, a from-scratch RealMLP on a logit-adjusted loss, a QSO/STAR cascade — took a 0.9662 GBDT plateau to ~0.9705. Finished 12th of 2,817."
     - name: "S6E5 — F1 pit-stop prediction"
       url: "https://github.com/Alexdruso/data-science-stuff/tree/main/playground-series-s6e5"
       summary: "Found a 2023 labelling anomaly (0.96% pit rate vs ~28%) and fitted separate blend weights either side of it over LightGBM, XGBoost, CatBoost and MLP bases; 0.9508 OOF AUC."
@@ -46,12 +46,12 @@
   description: "Self-contained study of coordinate networks that fit an image as f(x, y) → RGB. A plain ReLU MLP recovers only a blurry version — the spectral bias of neural networks — while random Fourier features and SIREN fit it sharply; the continuous representation is then sampled at 2.5× and 4× for arbitrary-scale upscaling, with an honest comparison against bicubic. Companion code to the study note of the same name."
   tags: ["PyTorch", "NumPy", "Jupyter", "Neural Fields"]
 
-- title: "RecSys Challenge 2022 — 11th place"
+- title: "RecSys Challenge 2022 — fashion recommendation"
   repo: "https://github.com/Alexdruso/recsys2022"
   year: 2022
   role: "Team (3)"
   context: "ACM RecSys Challenge 2022 @ Politecnico di Milano"
-  description: "11th-place solution to the ACM RecSys Challenge 2022. Three-stage pipeline: collaborative / content / graph recommenders, neural sequence models (Transformer, BiLSTM, GRU), and a 10-fold LGBM ranker on top — reached ~0.1965 MRR@100 on test."
+  description: "Three-stage pipeline: collaborative / content / graph recommenders, neural sequence models (Transformer, BiLSTM, GRU), and a 10-fold LGBM ranker on top — reached ~0.1965 MRR@100 on test and finished 11th."
   tags: ["Python", "TensorFlow", "LightGBM", "Recommender Systems"]
 
 - title: "DD2437 — Artificial Neural Networks and Deep Architectures"
@@ -131,7 +131,7 @@
   year: 2020
   role: "Solo"
   context: "Recommender Systems course challenge @ Politecnico di Milano"
-  description: "5th / 8th (public / private) out of 66 in the in-class Kaggle challenge. Generalised N-score hybrid over MF-IALS, RP3-Beta and SLIM-ElasticNet, with a GPU-accelerated MF that cut training from ~10 min to 30 s."
+  description: "Generalised N-score hybrid over MF-IALS, RP3-Beta and SLIM-ElasticNet, with a GPU-accelerated MF that cut training from ~10 min to 30 s. Finished 8th of 66 in the in-class challenge."
   tags: ["Python", "Cython", "Recommender Systems", "GPU"]
 
 - title: "Working-zones address decoder (VHDL)"
@@ -139,7 +139,7 @@
   year: 2020
   role: "Team (2)"
   context: "Reti Logiche @ Politecnico di Milano"
-  description: "VHDL hardware module that decodes 8-bit memory addresses using the working-zones locality scheme to reduce switching activity. Verified with Vivado testbenches; graded 30/30 cum laude."
+  description: "VHDL hardware module that decodes 8-bit memory addresses using the working-zones locality scheme to reduce switching activity. Verified with Vivado testbenches."
   tags: ["VHDL", "Vivado", "Digital Design"]
 
 - title: "API — graph-relationship engine in C"
@@ -147,5 +147,5 @@
   year: 2019
   role: "Solo"
   context: "Algoritmi e Principi dell'Informatica @ Politecnico di Milano"
-  description: "Graph-mutation program (addent / addrel / delent / delrel / report) written in C and tuned for an automated grader on both runtime and memory budgets. Final score 30/30 cum laude."
+  description: "Graph-mutation program (addent / addrel / delent / delrel / report) written in C and tuned for an automated grader on both runtime and memory budgets."
   tags: ["C", "Algorithms", "Performance"]

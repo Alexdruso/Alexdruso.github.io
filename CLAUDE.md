@@ -29,18 +29,19 @@ only package manager is npm (in `docs/`).
     ├── src/
     │   ├── site.ts          # site name, description, avatar, footer links, analytics
     │   ├── data/
-    │   │   ├── navigation.yml   # top nav (title/url/icon) — edit to change the menu
+    │   │   ├── navigation.yml   # top nav (title/url) — edit to change the menu
     │   │   ├── projects.yml     # source of truth for the Projects page
     │   │   └── publications.yml # source of truth for the Publications page
     │   ├── lib/
     │   │   ├── data.ts      # parses the YAML files above (typed)
+    │   │   ├── call-figure.ts  # Black–Scholes curve for the home page figure
     │   │   └── notes.ts     # loads src/notes/*.html: front matter + body, sorting, dates
     │   ├── notes/           # the interactive Study Notes (HTML) + notes/CLAUDE.md
     │   ├── scripts/study-note.js  # shared note runtime (window.StudyNote)
     │   ├── layouts/         # Base.astro (site shell) → Page.astro
     │   ├── components/      # Meta, FooterLinks, CommandPalette, Analytics
     │   ├── pages/
-    │   │   ├── index.astro          # "About Me" home page
+    │   │   ├── index.astro          # home page: intro, option-value figure, notes, work
     │   │   ├── publications.astro   # renders data/publications.yml
     │   │   ├── projects.astro       # renders data/projects.yml
     │   │   ├── study-notes.astro    # "/study-notes/" index with canvas thumbnails
@@ -49,7 +50,7 @@ only package manager is npm (in `docs/`).
     │   │   ├── game.astro           # "/game/" — Snake + Q-learning agents (one learns from your play)
     │   │   ├── 404.astro
     │   │   └── search.json.ts, feed.xml.ts, sitemap.xml.ts, robots.txt.ts
-    │   └── styles/          # style.scss (+ _reset, _variables, _highlights, _svg-icons),
+    │   └── styles/          # style.scss (+ _reset, _variables, _highlights),
     │                        # study-note.css (the study-note design system)
     ├── static/              # copied verbatim to the site root (Astro's publicDir)
     │   ├── images/          # avatar
@@ -126,7 +127,10 @@ gitignored.
 - **Navigation menu**: `docs/src/data/navigation.yml` (rendered by
   `src/layouts/Base.astro`, and indexed by the search palette).
 - **Site name / description / footer links / analytics**: `docs/src/site.ts`.
-- **Home / About**: `docs/src/pages/index.astro`.
+- **Home**: `docs/src/pages/index.astro` (the featured notes are a list at the top;
+  the volatility figure's maths is `docs/src/lib/call-figure.ts`). Keep the tone
+  plain: say what the work is, and leave rankings, grades and scale figures to the CV.
+  In `projects.yml`, a competition result may close a description, never a title.
 - **Publications**: add an entry to `docs/src/data/publications.yml`; the page
   `publications.astro` renders it, newest year first. Keep it in sync with
   `docs/cv-src/cv/publications.tex` and Google Scholar (the data file says so).
@@ -161,7 +165,7 @@ interactive study notes and **takes precedence for anything under
   other pages with root-relative URLs (`/self-attention/`).
 - Use the **`--sn-*` design tokens** defined in `src/styles/study-note.css`
   (editorial system: serif prose in one reading column, numbered sections, no
-  emoji, one cyan-teal accent with light + dark variants). **Never** hardcode
+  emoji, one Prussian-blue accent with light + dark variants). **Never** hardcode
   brand colors, and never use the old purple/blue palette.
 - JS-drawn SVG/canvas must read tokens at runtime and redraw on theme toggle,
   via the shared runtime `window.StudyNote` (`src/scripts/study-note.js`:
@@ -177,9 +181,15 @@ interactive study notes and **takes precedence for anything under
 ## Styling
 
 - Global styles: `docs/src/styles/style.scss` (`@import`s `_reset`,
-  `_variables`, and at the bottom `highlights`, `svg-icons`), imported by
+  `_variables`, and at the bottom `highlights`), imported by
   `Base.astro`. Astro compiles and fingerprints it under `/_astro/`, so there's
   no cache-busting to do by hand.
+- The look is a "technical plate": white page, near-black ink, one Prussian blue
+  (`$blue`), hairline rules, a tinted band (`$plate`) behind figures and a rare
+  brown (`$earth`). STIX Two Text for reading, Source Sans 3 for interface text.
+  Colors live in `_variables.scss`; `--sn-*` in `study-note.css` mirrors them.
+- The header is one slim row (name, links, search, theme). The portrait appears only
+  on the home page, and not on phones; `<Base home>` drops the name from the header.
 - Dark mode is a site-wide feature: the toggle button in `Base.astro` adds/removes
   `.dark-theme` on `<body>` and persists to `localStorage`. To avoid a white
   flash on navigation in dark mode, the theme is applied before anything can

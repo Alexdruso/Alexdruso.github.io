@@ -414,7 +414,7 @@ excerpt: "Entropy is usually introduced as a formula — −Σ p log p — with 
   // ============================================================
   const dist = {
     names: ["Sunny", "Cloudy", "Rain", "Storm", "Snow"],
-    colors: ["#0891b2", "#0ea5b8", "#22b8c9", "#67cdd9", "#a5e3ea"],
+    colors: ["#0b4f8a", "#2f74b5", "#5b95cc", "#8db6de", "#bcd4eb"],
     raw: [5, 3, 2, 1, 0.6],   // unnormalised slider weights
     probs() { const s = this.raw.reduce((a, b) => a + b, 0); return this.raw.map(w => w / s); },
     listeners: [],

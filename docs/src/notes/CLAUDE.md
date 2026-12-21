@@ -6,7 +6,7 @@ at `/slug/`) with an inline `<style>` block and embedded vanilla JS. The Astro r
 stylesheet `src/styles/study-note.css`; the body after the front matter is emitted
 verbatim, so plain HTML, `<style>` and `<script>` work exactly as written (there is no
 templating inside a note). They share one **editorial** design
-system (a single reading column, serif prose, numbered sections, one cyan-teal accent)
+system (a single reading column, serif prose, numbered sections, one Prussian-blue accent)
 so they look cohesive and professional, and never drift back toward the old "gamey,
 blue-and-violet" or emoji-decorated look. Follow these rules when creating or editing a note.
 
@@ -73,7 +73,7 @@ Defined in `src/styles/study-note.css` on `.study-note`, with
 
 | Token | Use |
 | --- | --- |
-| `--sn-accent` / `--sn-accent-strong` | primary accent (cyan-teal); links, active states, curves |
+| `--sn-accent` / `--sn-accent-strong` | primary accent (Prussian blue); links, active states, curves |
 | `--sn-accent-soft` / `--sn-accent-line` | tinted fills / hairline accent borders |
 | `--sn-on-accent` | text/icon color on top of an accent fill |
 | `--sn-panel` / `--sn-panel-inset` / `--sn-section` | surfaces (card, inset, section bg) |
@@ -84,14 +84,14 @@ Defined in `src/styles/study-note.css` on `.study-note`, with
 | `--sn-shadow` / `--sn-glow` / `--sn-ease` | depth / dark-only glow / easing |
 | `--sn-mono` | numerals, readouts, code |
 
-**Never** use purple (`#8e44ad`), the old blue (`#2980b9`/`#4a90e2`), or rainbow
-gradients. Accent reference: `#0891b2` (light) / `#22d3ee` (dark) / `#06b6d4` (mid).
+**Never** use purple (`#8e44ad`), the old blue or cyan (`#2980b9`/`#4a90e2`/`#0891b2`), or rainbow
+gradients. Accent reference: `#0b4f8a` (light) / `#7fb2e5` (dark) / `#2f74b5` (mid).
 
 ## Layout & typography (handled by `study-note.css`)
 
 - The note, its title and its date sit in one ~760px reading column.
 - Prose (`p`/`ul`/`ol` directly under `.study-note` or a section) and headings are set
-  in the serif (`--sn-serif`, Source Serif 4, matching the rest of the site); demos,
+  in the serif (`--sn-serif`, STIX Two Text, matching the rest of the site); demos,
   controls and captions use the companion sans (`--sn-sans`, Source Sans 3), which
   `.study-note` sets as its default. Both faces are loaded by `src/layouts/Base.astro`.
 - Sections (`se-section`/`bm-section`/`mdp-section`) are **not boxes**: a hairline rule
@@ -160,5 +160,5 @@ toggles, and keep the `data-action` / state class hooks intact.
 cd docs && npm run dev   # http://localhost:4321/ — reloads on save
 ```
 
-Check each demo in **both** light and dark (toggle bottom-right). Sliders, buttons,
-tags, charts, and the theme toggle should all stay cyan, with no purple and no emoji.
+Check each demo in **both** light and dark (toggle in the header). Sliders, buttons,
+tags, charts, and the theme toggle should all stay blue, with no purple and no emoji.

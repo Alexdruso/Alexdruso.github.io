@@ -15,7 +15,7 @@ excerpt: "How many flips does it take to confidently tell a rigged coin from a f
 
 .ct-controls { display: flex; gap: 0.6rem; align-items: center; flex-wrap: wrap; margin: 0.75rem 0; }
 
-.ct-ctrlrow { display: grid; grid-template-columns: 124px 1fr 70px; gap: 0.6rem; align-items: center; margin: 0.55rem 0; }
+.ct-ctrlrow { display: grid; grid-template-columns: minmax(0, 124px) minmax(0, 1fr) minmax(48px, 70px); gap: 0.6rem; align-items: center; margin: 0.55rem 0; }
 .ct-ctrlrow .nm { font-size: 0.85rem; }
 .ct-ctrlrow .pv { font-size: 0.85rem; text-align: right; font-family: var(--sn-mono); font-variant-numeric: tabular-nums; color: var(--sn-accent); font-weight: 600; }
 
@@ -36,7 +36,7 @@ excerpt: "How many flips does it take to confidently tell a rigged coin from a f
 /* progress + comparison bars */
 .ct-bar { background: var(--sn-panel-inset); border: 1px solid var(--sn-border); border-radius: 8px; height: 22px; overflow: hidden; position: relative; }
 .ct-bar > div { height: 100%; border-radius: 8px; transition: width 0.12s linear, background 0.2s ease; }
-.ct-cmprow { display: grid; grid-template-columns: 110px 1fr 64px; gap: 0.6rem; align-items: center; margin: 0.5rem 0; }
+.ct-cmprow { display: grid; grid-template-columns: minmax(0, 110px) minmax(0, 1fr) minmax(48px, 64px); gap: 0.6rem; align-items: center; margin: 0.5rem 0; }
 .ct-cmprow .nm { font-size: 0.85rem; }
 .ct-cmprow .pv { font-size: 0.9rem; text-align: right; font-family: var(--sn-mono); font-variant-numeric: tabular-nums; color: var(--sn-accent); font-weight: 700; }
 

@@ -3,33 +3,38 @@
 //
 
 // Typography
-// Source Serif 4 for reading text and headings; Source Sans 3 (its companion
-// face) for interface elements. Both are loaded in src/layouts/Base.astro.
-$serif: "Source Serif 4", Charter, "Bitstream Charter", Georgia, Cambria, serif;
+// STIX Two Text (a face made for technical books) for reading text and
+// headings; Source Sans 3 for interface elements. Both are loaded in
+// src/layouts/Base.astro.
+$serif: "STIX Two Text", "Times New Roman", Times, serif;
 $sans: "Source Sans 3", "Helvetica Neue", Helvetica, Arial, sans-serif;
 
 // Font Sizes
 $base-font-size: 16px;
 $small-font-size: 14px;
 
-// Light Theme Colors
+// Light theme: white page, near-black ink, Prussian blue
 $black: #000;
-$darkerGray: #222;
-$darkGray: #333;
-$gray: #666;
-$lightGray: #eee;
+$darkerGray: #17191c;
+$darkGray: #2b2f33;
+$gray: #5a605b;
+$lightGray: #d9dcd5;
 $white: #fff;
-$blue: #4183C4;
-$lightBlue: #e8f0fe;
-$accentBlue: #2258a5;
+$blue: #0b4f8a;
+$lightBlue: #e4ecf2;
+$accentBlue: #0b4f8a;
+$plate: #eef0ec;       // tinted band behind figures
+$earth: #a5622f;       // the one warm note, used sparingly
 
-// Dark Theme Colors
-$dark-bg: #1a1a1a;
-$dark-text: #e0e0e0;
-$dark-gray: #888;
-$dark-accent: #64b5f6;
-$dark-accent-hover: #90caf9;
-$dark-border: #333;
+// Dark theme: the same plate at night
+$dark-bg: #14171a;
+$dark-text: #e3e5e1;
+$dark-gray: #a0a69f;
+$dark-accent: #7fb2e5;
+$dark-accent-hover: #a9cdf0;
+$dark-border: #353b40;
+$dark-panel: #1b1f23;
+$dark-inset: #20252a;
 
 // Mobile breakpoints
 @mixin mobile {

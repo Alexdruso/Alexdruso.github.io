@@ -8,7 +8,6 @@ import publicationsYml from '../data/publications.yml?raw';
 export interface NavItem {
   title: string;
   url: string;
-  icon?: string;
 }
 
 export interface Project {
