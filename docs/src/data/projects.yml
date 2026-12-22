@@ -1,8 +1,9 @@
 # Source of truth for the website's projects page.
 # Curated list of GitHub repositories Alessandro meaningfully contributed to —
-# an ongoing Kaggle Playground Series project, coursework from PoliMi and KTH, two ACM
-# RecSys Challenge entries, a hackathon, and this site itself. Forks and
-# throwaway sandboxes are intentionally excluded.
+# an ongoing Kaggle Playground Series project, coursework from PoliMi and KTH, ETH
+# Zürich's robot learning homework, two ACM RecSys Challenge entries, a hackathon,
+# and this site itself. Forks without substantial own work and throwaway sandboxes
+# are intentionally excluded.
 # Sorted reverse-chronologically; the projects page renders this order as-is.
 
 - title: "Kaggle Playground Series — ongoing"
@@ -11,12 +12,24 @@
   period: "2025 – present"
   role: "Solo"
   context: "Kaggle Playground Series, monthly tabular competitions"
-  description: "A running series of Kaggle Playground entries, all living in one monorepo. The machinery every competition shares is factored into an installable `data_science_stuff.kaggle` package — the cross-validation fold loop, Nelder-Mead blend weights, fold-safe target encoding, stacking with Caruana selection, threshold and cost-matrix decision rules, and a LightGBM CUDA probe — gated in CI by `ruff`, `mypy --strict`, `bandit` and 80% coverage. Recurring themes: adversarial validation to check that CV gains transfer to the test distribution, and picking final submissions by cross-validation rather than public rank."
+  description: "A running series of Kaggle Playground entries, all living in one monorepo. The machinery every competition shares is factored into an installable `data_science_stuff.kaggle` package — the cross-validation fold loop, Nelder-Mead blend weights, fold-safe target encoding, stacking with Caruana selection, threshold and cost-matrix decision rules, and a run registry that records each result's commit and parameters — gated in CI by `ruff`, `mypy --strict`, `bandit` and 80% coverage. Recurring themes: writing down the pass/fail bar for an experiment before running it, working out how the synthetic data was generated, and picking final submissions by cross-validation rather than public rank."
   tags: ["Python", "LightGBM", "XGBoost", "CatBoost", "PyTorch", "Polars", "Optuna"]
   entries:
-    - name: "S6E7 — Student health risk (in progress)"
+    - name: "S6E12 — Employee attrition (in progress)"
+      url: "https://github.com/Alexdruso/data-science-stuff"
+      summary: "A regularised logistic-regression stack over public out-of-fold predictions and my own GPT-2 models; 0.8378 OOF AUC so far, against 0.8355 for a LightGBM baseline."
+    - name: "S6E11 — Credit card fraud"
+      url: "https://github.com/Alexdruso/data-science-stuff/tree/main/playground-series-s6e11"
+      summary: "Fine-tuned a small GPT-2 on the rows written as text, label first, and scored each row by its likelihood under fraud and non-fraud. Stacked with explainable boosting machines, shallow trees and public out-of-fold predictions; 0.9529 OOF AUC."
+    - name: "S6E10 — Airline satisfaction"
+      url: "https://github.com/Alexdruso/data-science-stuff/tree/main/playground-series-s6e10"
+      summary: "Flight distance turned out to identify the route, and encoding it that way was the largest single gain. Final stack of my own models and public out-of-fold predictions at 0.9623 OOF AUC."
+    - name: "S6E8 — Smartphone addiction"
+      url: "https://github.com/Alexdruso/data-science-stuff/tree/main/playground-series-s6e8"
+      summary: "Social, gaming and work hours never add up to more than daily screen time, which gives a usable lower bound when that key column is missing. Six tuned XGBoost seeds, averaged; 0.9661 OOF AUC."
+    - name: "S6E7 — Student health risk"
       url: "https://github.com/Alexdruso/data-science-stuff/tree/main/playground-series-s6e7"
-      summary: "Three-class, balanced-accuracy task with missing values in every feature. A decision-corrected GBDT blend at 0.9497 public; adversarial-validation-weighted OOF vetoes candidates whose gains sit outside the test-like region."
+      summary: "Three-class task scored on balanced accuracy. Values were missing by fixed rules in train but at random in test, at the same rates; re-masking train to match improved the score. Final logistic-regression stack at 0.9508 OOF."
     - name: "S6E6 — Stellar class"
       url: "https://github.com/Alexdruso/data-science-stuff/tree/main/playground-series-s6e6"
       summary: "Diverse models — quantile-bin target encoding, a from-scratch RealMLP on a logit-adjusted loss, a QSO/STAR cascade — took a 0.9662 GBDT plateau to ~0.9705. Finished 12th of 2,817."
@@ -45,6 +58,14 @@
   context: "Independent project"
   description: "Self-contained study of coordinate networks that fit an image as f(x, y) → RGB. A plain ReLU MLP recovers only a blurry version — the spectral bias of neural networks — while random Fourier features and SIREN fit it sharply; the continuous representation is then sampled at 2.5× and 4× for arbitrary-scale upscaling, with an honest comparison against bicubic. Companion code to the study note of the same name."
   tags: ["PyTorch", "NumPy", "Jupyter", "Neural Fields"]
+
+- title: "Robot learning — ETH Zürich course homework (in progress)"
+  repo: "https://github.com/Alexdruso/ethz-course-2026"
+  year: 2026
+  role: "Solo"
+  context: "Following ETH Zürich's 2026 robot learning course"
+  description: "Working through the course homework. Done so far: a small Vision Transformer built up from tensor operations, with an ablation of a plain feed-forward layer against GEGLU and SwiGLU, then damped-least-squares inverse kinematics, quintic-spline trajectories and PID control for a simulated SO-100 arm in MuJoCo. Imitation learning and reinforcement learning come next."
+  tags: ["Python", "PyTorch", "MuJoCo", "Robotics"]
 
 - title: "RecSys Challenge 2022 — fashion recommendation"
   repo: "https://github.com/Alexdruso/recsys2022"
@@ -80,11 +101,11 @@
 
 - title: "ID2222 — Data Mining lab assignments"
   repo: "https://github.com/Alexdruso/ID2222-Data-Mining-Sanvito-Stuart"
-  year: 2023
+  year: 2021
   role: "Team (2)"
   context: "ID2222 Data Mining @ KTH Royal Institute of Technology"
   description: "Five labs covering core data-mining algorithms: shingling + min-hash + LSH for near-duplicate detection, A-Priori association rules, the Triest streaming triangle counter, spectral clustering, and the JaBeJa graph partitioner."
-  tags: ["Java", "Jupyter", "Algorithms"]
+  tags: ["Python", "Java", "Jupyter", "Algorithms"]
 
 - title: "RecSys Challenge 2021 — Trial&Error team"
   repo: "https://github.com/Alexdruso/recsys-challenge-2021-twitter-1"
@@ -99,13 +120,13 @@
   year: 2021
   role: "Solo"
   context: "Independent project"
-  description: "Orquestra component that trains an OLS linear regression model via simulated / quantum annealing — a stepping stone toward the later D-Wave Ridge regression study."
+  description: "Orquestra component that trains an OLS linear regression model by casting it as a QUBO problem and solving it with simulated annealing — a stepping stone toward the later D-Wave Ridge regression study."
   tags: ["Python", "Orquestra", "Quantum ML"]
 
 - title: "DB2 — JEE database application"
   repo: "https://github.com/Alexdruso/db2-project"
   year: 2021
-  role: "Solo"
+  role: "Team (3)"
   context: "Databases 2 @ Politecnico di Milano"
   description: "Enterprise-Java web application built on JPA, JEE, and Thymeleaf — full DDL schema, persistence layer, and templated UI for a Databases 2 course assignment."
   tags: ["Java", "JEE", "JPA", "Thymeleaf"]
@@ -131,7 +152,7 @@
   year: 2020
   role: "Solo"
   context: "Recommender Systems course challenge @ Politecnico di Milano"
-  description: "Generalised N-score hybrid over MF-IALS, RP3-Beta and SLIM-ElasticNet, with a GPU-accelerated MF that cut training from ~10 min to 30 s. Finished 8th of 66 in the in-class challenge."
+  description: "Generalised N-score hybrid over MF-IALS, RP3-Beta and SLIM-ElasticNet, with an MF-IALS built on the `implicit` library (CPU or GPU) whose multithreaded CPU version cut training from ~10 min to 30 s. Finished 8th of 66 in the in-class challenge."
   tags: ["Python", "Cython", "Recommender Systems", "GPU"]
 
 - title: "Working-zones address decoder (VHDL)"
@@ -147,5 +168,5 @@
   year: 2019
   role: "Solo"
   context: "Algoritmi e Principi dell'Informatica @ Politecnico di Milano"
-  description: "Graph-mutation program (addent / addrel / delent / delrel / report) written in C and tuned for an automated grader on both runtime and memory budgets."
+  description: "Graph-mutation program (addent / addrel / delent / delrel / report) written in C and tuned for an automated grader on both runtime and memory budgets. Reworked in 2026 around cache-friendly hash tables and arena allocation, with snapshot tests and a plain Python port as a baseline: about 12.7× faster at half the peak memory."
   tags: ["C", "Algorithms", "Performance"]
