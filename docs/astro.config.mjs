@@ -11,7 +11,13 @@ export default defineConfig({
   // Every page is a directory (/self-attention/ -> self-attention/index.html),
   // matching the URLs the Jekyll site used.
   trailingSlash: 'always',
-  build: { format: 'directory' },
+  build: {
+    format: 'directory',
+    // Put our CSS in each page instead of a separate file. With a linked file,
+    // one failed request on a flaky mobile connection leaves the page unstyled
+    // (full-width portrait, solid black SVGs). Costs a few KB gzipped per page.
+    inlineStylesheets: 'always',
+  },
   // Keep authored whitespace: compression drops the space in text like
   // "Full list on <a>GitHub</a>" and between inline-block footer icons.
   compressHTML: false,
