@@ -182,8 +182,9 @@ interactive study notes and **takes precedence for anything under
 
 - Global styles: `docs/src/styles/style.scss` (`@import`s `_reset`,
   `_variables`, and at the bottom `highlights`), imported by
-  `Base.astro`. Astro compiles and fingerprints it under `/_astro/`, so there's
-  no cache-busting to do by hand.
+  `Base.astro`. Astro compiles it and inlines it in every page
+  (`build.inlineStylesheets: 'always'`), so a failed CSS request can never leave a
+  page unstyled. Keep it that way.
 - The look is a "technical plate": white page, near-black ink, one Prussian blue
   (`$blue`), hairline rules, a tinted band (`$plate`) behind figures and a rare
   brown (`$earth`). STIX Two Text for reading, Source Sans 3 for interface text.
