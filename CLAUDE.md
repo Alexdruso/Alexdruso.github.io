@@ -38,6 +38,7 @@ only package manager is npm (in `docs/`).
     │   │   └── notes.ts     # loads src/notes/*.html: front matter + body, sorting, dates
     │   ├── notes/           # the interactive Study Notes (HTML) + notes/CLAUDE.md
     │   ├── scripts/study-note.js  # shared note runtime (window.StudyNote)
+    │   ├── scripts/late-for-sophia/ # the game; its personal texts are in personal.js
     │   ├── layouts/         # Base.astro (site shell) → Page.astro
     │   ├── components/      # Meta, FooterLinks, CommandPalette, Analytics
     │   ├── pages/
@@ -48,6 +49,7 @@ only package manager is npm (in `docs/`).
     │   │   ├── [slug].astro         # one page per study note, at /slug/
     │   │   ├── cv.astro             # embeds the generated CV PDF in an <iframe>
     │   │   ├── game.astro           # "/game/" — Snake + Q-learning agents (one learns from your play)
+    │   │   ├── late-for-sophia.astro # "/late-for-sophia/" — unlisted full-screen 3D game (three.js)
     │   │   ├── 404.astro
     │   │   └── search.json.ts, feed.xml.ts, sitemap.xml.ts, robots.txt.ts
     │   └── styles/          # style.scss (+ _reset, _variables, _highlights),
@@ -214,6 +216,8 @@ interactive study notes and **takes precedence for anything under
 - Legacy page scripts (theme toggle, command palette, thumbnails, Snake) are
   `<script is:inline>`, i.e. shipped exactly as written. New shared client code
   can be a normal Astro `<script>` or an imported module, which Astro bundles.
+- `/late-for-sophia/` is unlisted on purpose: keep it out of the navigation, sitemap
+  and search index. It is the only page that loads `three`.
 - Keep additions dependency-free unless there's a reason not to; no UI
   framework integrations.
 - This repo is a `<user>.github.io` user site: no `base` path, and the live

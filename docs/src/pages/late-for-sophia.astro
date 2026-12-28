@@ -1,0 +1,128 @@
+---
+// /late-for-sophia/: a full-screen 3D game, deliberately outside the site shell.
+// It is unlisted: not in the navigation, the sitemap or the search index.
+// Personal texts live in src/scripts/late-for-sophia/personal.js.
+---
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Late for Sophia</title>
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<meta name="description" content="It is 8:48. First period is at 9:00. You are still at Yotsuya station.">
+<meta name="theme-color" content="#5d1f2c">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='16' fill='%23a3203a'/%3E%3Cpath d='M16 7v9l6 4' stroke='%23fff' stroke-width='3' fill='none' stroke-linecap='round'/%3E%3C/svg%3E">
+</head>
+<body>
+<canvas id="view" aria-label="Late for Sophia, 3D game view"></canvas>
+<div id="bubbles" aria-hidden="true"></div>
+<div id="flyers" aria-hidden="true"></div>
+<div id="stick" hidden><i id="knob"></i></div>
+
+<header id="hud" hidden>
+  <div id="clockbox"><b id="clock">8:48</b><span id="secs"></span><div class="bar"><i id="timebar"></i></div></div>
+  <div id="dest">
+    <span id="num">3</span>
+    <div><b id="room">3-301</b><span id="building"></span><em id="subject"></em></div>
+    <div id="nav"><svg id="arrow" viewBox="-12 -12 24 24" width="30" height="30" aria-hidden="true"><path d="M0-11 9 7 0 2-9 7Z"/></svg><span id="metres"></span></div>
+  </div>
+  <div id="right"><button id="pausebtn" type="button">pause</button><span>taiyaki <b id="found">0/5</b></span></div>
+  <div id="genkibox"><span>genki</span><div class="bar"><i id="genki"></i></div></div>
+</header>
+<p id="say" role="status" hidden></p>
+<div id="phone" role="status"><b id="from"></b><p id="msg"></p></div>
+<div id="ride" hidden><b id="floor">1F</b><p id="ridetext"></p></div>
+
+<main id="title" class="screen">
+  <div class="plate">
+    <p class="jp" lang="ja">遅刻だ！</p>
+    <h1>Late for Sophia</h1>
+    <div class="line"><span>Bed</span><i></i><strong>Yotsuya 8:48</strong><i></i><span>First period 9:00</span></div>
+  </div>
+  <div class="row"><button id="go" class="big" type="button">Run</button><button id="wander" type="button">Stroll, no clock</button><button class="reopen" type="button" hidden>Read the letter</button></div>
+  <p id="menufound"></p>
+  <ul class="kbd"><li><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> or arrows: run</li><li><kbd>Space</kbd> jump</li><li><kbd>Shift</kbd> slide</li><li>drag: look around</li><li><kbd>Esc</kbd> pause</li><li><kbd>N</kbd> sound</li></ul>
+  <ul class="tch"><li>Left thumb: run</li><li>Right thumb: tap to jump, swipe down to slide, drag sideways to look</li></ul>
+  <footer><span>Unofficial fan game, not affiliated with Sophia University.</span><span><button class="soundbtn" type="button">sound on</button><button id="credits" type="button">credits</button></span></footer>
+</main>
+
+<section id="end" class="screen" hidden><div class="card">
+  <h2 id="verdict"></h2><p id="why"></p><dl id="stats"></dl>
+  <div class="row"><button id="again" class="big" type="button">Run again</button><button class="reopen" type="button" hidden>Read the letter</button><button id="menu" type="button">Menu</button></div>
+</div></section>
+
+<section id="pause" class="screen" hidden><div class="card">
+  <h2>Vending machine break</h2><p>The clock is stopped. Hot corn soup or cold coffee?</p>
+  <div class="row"><button id="resume" class="big" type="button">Keep running</button><button class="soundbtn" type="button">sound on</button><button id="quit" type="button">Give up, go to the menu</button></div>
+</div></section>
+
+<section id="letter" class="screen" role="dialog" aria-modal="true" aria-labelledby="dear" hidden><div class="paper">
+  <h2 id="dear"></h2><div id="letterbody"></div><p id="signed"></p><button id="letterclose" type="button">Fold it up</button>
+</div></section>
+
+<dialog id="about">
+  <h2>Credits</h2>
+  <p>A small game made as a present. Unofficial; no university logo or seal is used.</p>
+  <p>Inspired by <a href="https://padogio.github.io/late-for-poli/">Late for Poli</a>. The code, models, sounds and jokes here were made from scratch.</p>
+  <p>The plan follows Sophia's public campus map, simplified, and the landmarks were modelled by eye from photos. Rooms, subjects, professors and clubs are invented. Yes, the map really has no Building 5.</p>
+  <p>3D by <a href="https://threejs.org/">three.js</a> (MIT licence).</p>
+  <form method="dialog"><button>Close</button></form>
+</dialog>
+<noscript>Late for Sophia needs JavaScript.</noscript>
+
+<style is:global>
+  :root { --wine: #5d1f2c; --red: #a3203a; --cream: #fdf8ec; --ink: #221a1b; --orange: #e8762c; font: 16px/1.4 "Helvetica Neue", Helvetica, Arial, "Hiragino Kaku Gothic ProN", "Yu Gothic", "Noto Sans JP", sans-serif; }
+  * { box-sizing: border-box; margin: 0; } [hidden] { display: none !important; }
+  html, body { height: 100%; overflow: hidden; background: #a9d3ea; color: var(--ink); overscroll-behavior: none; }
+  body { user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+  #view { position: fixed; inset: 0; width: 100%; height: 100%; touch-action: none; display: block; }
+  button { font: inherit; font-weight: 700; color: var(--ink); background: var(--cream); border: 2px solid var(--ink); border-radius: 6px; padding: .5rem .95rem; min-height: 44px; cursor: pointer; }
+  button:hover { background: #fff; } :focus-visible { outline: 3px solid var(--orange); outline-offset: 2px; }
+  .big { background: var(--red); color: #fff; font-size: 1.25rem; padding: .55rem 1.9rem; } .big:hover { background: var(--wine); }
+  .row { display: flex; flex-wrap: wrap; gap: .6rem; align-items: center; }
+  .bar { height: 7px; background: #0003; border-radius: 4px; overflow: hidden; } .bar i { display: block; height: 100%; width: 100%; background: var(--red); }
+
+  .screen { position: fixed; inset: 0; padding: max(1.5rem, env(safe-area-inset-top)) max(1.5rem, env(safe-area-inset-right)) max(1rem, env(safe-area-inset-bottom)) max(1.5rem, env(safe-area-inset-left)); overflow: auto; }
+  #title { display: flex; flex-direction: column; justify-content: center; align-items: flex-start; gap: 1rem; padding-inline: clamp(1.25rem, 5vw, 4.5rem); }
+  .plate { background: #fbfbf8; padding: 1.1rem 1.6rem 1rem; border-radius: 4px; box-shadow: 0 10px 34px #0004; max-width: 100%; }
+  .jp { font-weight: 700; color: var(--red); font-size: 1.2rem; }
+  h1 { font-size: clamp(2.4rem, 7.2vw, 5rem); line-height: 1; letter-spacing: -.035em; margin: .15rem 0 .8rem; }
+  .line { display: flex; align-items: center; gap: .6rem; background: var(--orange); color: #fff; margin: 0 -1.6rem; padding: .4rem 1.6rem; font-size: .92rem; font-weight: 700; } .line i { flex: 1; height: 2px; background: #fff8; min-width: 10px; } .line strong { background: #fff; color: var(--ink); padding: .1rem .5rem; border-radius: 2px; }
+  #menufound, #title ul { background: #fbfbf8e6; padding: .45rem .8rem; border-radius: 4px; } #menufound { font-weight: 700; }
+  #title ul { list-style: none; display: flex; flex-wrap: wrap; gap: .35rem 1.1rem; font-size: .92rem; }
+  kbd { font: 700 .8rem/1 inherit; font-family: inherit; border: 1.5px solid var(--ink); border-radius: 4px; padding: .12rem .4rem; margin-right: 2px; background: #fff; }
+  .tch, .touch .kbd { display: none !important; } .touch .tch { display: flex !important; }
+  #title footer { position: absolute; inset: auto 0 0; padding: .5rem clamp(1.25rem, 5vw, 4.5rem); display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: .3rem 1rem; font-size: .85rem; background: #fbfbf8d9; } footer button { border: 0; background: none; text-decoration: underline; padding: .3rem .6rem; }
+
+  #hud { position: fixed; inset: 0; pointer-events: none; } #hud > * { position: absolute; background: var(--cream); border-radius: 6px; box-shadow: 0 3px 12px #0003; padding: .5rem .75rem; } #hud button { pointer-events: auto; }
+  #clockbox { left: max(.8rem, env(safe-area-inset-left)); top: max(.8rem, env(safe-area-inset-top)); width: 9.5rem; } #clock { font-size: 1.7rem; line-height: 1.1; font-variant-numeric: tabular-nums; } #secs { float: right; margin-top: .55rem; font-variant-numeric: tabular-nums; } .calm .bar { visibility: hidden; }
+  .hot { background: var(--red) !important; color: #fff; animation: throb .5s infinite alternate; } .hot .bar i { background: #fff; } @keyframes throb { to { transform: scale(1.05); } }
+  #dest { left: 50%; top: max(.8rem, env(safe-area-inset-top)); transform: translateX(-50%); display: flex; align-items: center; gap: .7rem; border-bottom: 5px solid var(--orange); max-width: calc(100vw - 23rem); }
+  #num { flex: none; width: 2.7rem; height: 2.7rem; border-radius: 50%; background: var(--red); color: #fff; font-weight: 700; font-size: 1.35rem; display: grid; place-items: center; } #room { font-size: 1.3rem; margin-right: .5rem; white-space: nowrap; } #subject { display: block; font-size: .82rem; font-style: normal; color: #5c4d4c; }
+  #nav { text-align: center; flex: none; min-width: 3.4rem; font-weight: 700; font-size: .85rem; font-variant-numeric: tabular-nums; } #arrow { display: block; margin: auto; fill: var(--red); }
+  #right { right: max(.8rem, env(safe-area-inset-right)); top: max(.8rem, env(safe-area-inset-top)); display: flex; gap: .7rem; align-items: center; font-size: .9rem; padding: .3rem .4rem .3rem .75rem !important; flex-direction: row-reverse; }
+  #genkibox { left: max(.8rem, env(safe-area-inset-left)); bottom: max(.8rem, env(safe-area-inset-bottom)); width: 11rem; font-weight: 700; font-size: .9rem; } #genki { background: #3f8f5b !important; } .full #genki { background: var(--orange) !important; }
+  #say { position: fixed; left: 50%; bottom: 15%; transform: translateX(-50%); width: max-content; max-width: min(36rem, calc(100vw - 2rem)); text-align: center; background: var(--ink); color: #fff; font-weight: 700; padding: .55rem 1rem; border-radius: 6px; pointer-events: none; }
+  #bubbles, #flyers { position: fixed; inset: 0; pointer-events: none; overflow: hidden; }
+  .bubble { position: absolute; left: 0; top: 0; background: #fff; border: 2px solid var(--ink); border-radius: 14px 14px 14px 2px; padding: .3rem .65rem; font-size: .9rem; font-weight: 700; max-width: 190px; width: max-content; }
+  .flyer { position: absolute; width: min(17rem, 46vw); padding: 1.6rem 1rem; text-align: center; box-shadow: 0 8px 24px #0005; transform: rotate(var(--r)); animation: stick 3.4s forwards; } .flyer b { display: block; font-size: 1.35rem; line-height: 1.1; margin-bottom: .4rem; } @keyframes stick { 0% { transform: rotate(60deg) scale(.1); } 6%, 68% { transform: rotate(var(--r)); opacity: .95; } 100% { transform: translate(-30vw, 70vh) rotate(-80deg); opacity: 0; } }
+  #phone { position: fixed; right: max(.8rem, env(safe-area-inset-right)); top: 5.2rem; width: min(17rem, 60vw); background: #fff; border-radius: 14px; box-shadow: 0 6px 24px #0004; padding: .6rem .85rem; transform: translateX(120%); visibility: hidden; transition: transform .35s, visibility .35s; pointer-events: none; font-size: .95rem; } #phone.in { transform: none; visibility: visible; } #phone b { color: #2f8a4e; font-size: .82rem; }
+  #ride { position: fixed; inset: 0; background: var(--ink); color: #fff; display: grid; place-content: center; text-align: center; padding: 2rem; } #ride b { font-size: 6rem; line-height: 1; font-variant-numeric: tabular-nums; }
+  #end, #pause, #letter { display: grid; place-items: center; background: #221a1b80; } .card { background: var(--cream); padding: 1.6rem 1.8rem; border-radius: 6px; border-top: 8px solid var(--red); width: min(31rem, 100%); } #end[data-kind=won] .card { border-color: #3f8f5b; }
+  h2 { font-size: 2rem; line-height: 1.1; letter-spacing: -.02em; margin-bottom: .5rem; } #stats { display: grid; grid-template-columns: 1fr auto; gap: .25rem 1rem; margin: 1.1rem 0; } #stats dd { font-weight: 700; text-align: right; } #pause .row { margin-top: 1.1rem; }
+  .paper { background: #fffdf4; padding: 2.2rem 2.2rem 1.6rem; width: min(33rem, 100%); box-shadow: 0 14px 50px #0006; font-family: Georgia, "Hiragino Mincho ProN", serif; font-size: 1.12rem; line-height: 1.6; } .paper p { margin-bottom: 1rem; } #signed { font-style: italic; text-align: right; }
+  #stick { position: fixed; left: 0; top: 0; width: 0; height: 0; pointer-events: none; } #stick::before { content: ""; position: absolute; inset: -56px; width: 112px; height: 112px; border: 3px solid #fffb; border-radius: 50%; background: #0002; } #knob { position: absolute; left: -24px; top: -24px; width: 48px; height: 48px; border-radius: 50%; background: #fffd; }
+  dialog { margin: auto; border: 0; border-radius: 6px; padding: 1.5rem; max-width: min(32rem, calc(100vw - 2rem)); background: var(--cream); color: var(--ink); } dialog p { margin-bottom: .8rem; } dialog::backdrop { background: #0008; }
+  @media (max-width: 760px) {
+    .line { font-size: .78rem; gap: .4rem; white-space: nowrap; }
+    #clockbox { width: 7.6rem; } #dest { top: calc(max(.8rem, env(safe-area-inset-top)) + 4.7rem); left: max(.8rem, env(safe-area-inset-left)); transform: none; max-width: calc(100vw - 1.6rem); } #subject { display: none; } #phone { top: 10.6rem; } #genkibox { width: 8rem; } #building { font-size: .85rem; }
+  }
+  @media (max-height: 480px) { #title { gap: .5rem; justify-content: flex-start; } h1 { font-size: 2.3rem; } .plate { padding-block: .5rem; } #subject { display: none; } #say { bottom: 6%; } #title footer { position: static; padding: .2rem .5rem; } }
+  @media (prefers-reduced-motion: reduce) { .hot { animation: none; } #phone { transition: none; } }
+</style>
+<script>
+  import '../scripts/late-for-sophia/game.js';
+</script>
+</body>
+</html>
