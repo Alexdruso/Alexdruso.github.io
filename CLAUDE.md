@@ -39,6 +39,7 @@ only package manager is npm (in `docs/`).
     │   ├── notes/           # the interactive Study Notes (HTML) + notes/CLAUDE.md
     │   ├── scripts/study-note.js  # shared note runtime (window.StudyNote)
     │   ├── scripts/late-for-sophia/ # the game; its personal texts are in personal.js
+    │   │                    # geo.js is generated map data in metres (PLATEAU, OSM, GSI): don't hand-edit
     │   ├── layouts/         # Base.astro (site shell) → Page.astro
     │   ├── components/      # Meta, FooterLinks, CommandPalette, Analytics
     │   ├── pages/

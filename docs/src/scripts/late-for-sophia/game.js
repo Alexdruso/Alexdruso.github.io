@@ -1,8 +1,9 @@
 import * as THREE from 'three';
 import { PERSONAL } from './personal.js';
 import { LINES, OBSTACLES, FLYERS, CLASSES, WRONG, LIFT, STAIRS, PLACES, END } from './jokes.js';
-import { P, S, SEGMENTS, SOLID, ROADS, START, TRAIN, FIVE, TAIYAKI, CERTIFICATE, FOOD, SPOTS, DOORS, Field, spot, inside, pushOut } from './campus.js';
-import { buildWorld, buildLobby, buildHall, LOBBY, HALL } from './world.js';
+import { SEGMENTS, SOLID, ROADS, START, HEADING, TRAIN, FIVE, TAIYAKI, CERTIFICATE, FOOD, SPOTS, DOORS, Field, ground, spot, inside, pushOut } from './campus.js';
+import { TREES } from './geo.js';
+import { along, buildWorld, buildLobby, buildHall, LOBBY, HALL } from './world.js';
 import { person } from './people.js';
 import { box, cyl, ball, solid, sign } from './shapes.js';
 import { wake, sfx, music, sound, setSound } from './audio.js';
@@ -25,10 +26,10 @@ renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap;
 renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.08;
 let ratio = Math.min(devicePixelRatio || 1, touch ? 1.5 : 1.75);
 const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(60, 1, 0.1, 900);
-scene.background = new THREE.Color('#a9d3ea'); scene.fog = new THREE.Fog('#cfe3ea', 130, 480);
+scene.background = new THREE.Color('#a9d3ea'); scene.fog = new THREE.Fog('#cfe3ea', 170, 620);
 scene.add(new THREE.HemisphereLight('#dcefff', '#d8cdbf', 1.7));
 const sun = new THREE.DirectionalLight('#fff0d8', 2.7); sun.castShadow = true; sun.shadow.mapSize.set(touch ? 1024 : 2048, touch ? 1024 : 2048);
-Object.assign(sun.shadow.camera, { left: -38, right: 38, top: 38, bottom: -38, near: 1, far: 170 }); sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.05; scene.add(sun, sun.target);
+Object.assign(sun.shadow.camera, { left: -38, right: 38, top: 38, bottom: -38, near: 1, far: 230 }); sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.05; scene.add(sun, sun.target);
 const world = buildWorld(scene), lobby = buildLobby(scene);
 const resize = () => { renderer.setPixelRatio(ratio); renderer.setSize(innerWidth, innerHeight, false); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); };
 addEventListener('resize', resize); resize();
@@ -43,19 +44,19 @@ const onigiri = () => solid([cyl(0.36, 0.36, 0.2, '#fbfaf4', 0, 0, 0, Math.PI / 
 const certificate = () => { const g = sign(0.75, 1, '#fffdf2', [['遅延証明書', 0.14, 0.2, '#a3203a'], ['DELAY', 0.12, 0.45, '#333'], ['CERTIFICATE', 0.1, 0.6, '#333'], ['5 min', 0.12, 0.82, '#333']]); const b = g.clone(); b.rotation.y = Math.PI; const o = new THREE.Group(); o.add(g, b); return o; };
 function drop(kind, at, n) {
   const mesh = { taiyaki, onigiri, certificate }[kind](), [x, z] = spot(at);
-  mesh.position.set(x, 1, z); scene.add(mesh); items.push({ kind, x, z, n, mesh });
+  mesh.position.set(x, 1, z); scene.add(mesh); items.push({ kind, x, z, y: ground(x, z), n, mesh });
 }
 
 // People: kind, from, to (map units), speed
 const CAST = [
-  ['guard', [305, 382], null], ['guard', [628, 722], null], ['father', [140, 505], [330, 330], 1.1], ['father', [520, 445], [900, 445], 1.2],
-  ['prof', [430, 430], [980, 442], 1.5], ['obaachan', [80, 530], [270, 350], 1.7], ['obaachan', [620, 775], [900, 775], 1.6],
-  ['tourist', [20, 548], [-70, 600], 0.8], ['tourist', [170, 465], [230, 405], 0.7], ['tourist', [560, 745], [700, 745], 0.8],
-  ['shinkan', [345, 432], [365, 412], 0.6], ['shinkan', [455, 442], [480, 425], 0.6], ['shinkan', [600, 435], [640, 455], 0.7], ['shinkan', [760, 440], [790, 452], 0.7], ['shinkan', [642, 560], [636, 620], 0.7], ['shinkan', [1050, 440], [1070, 450], 0.6],
-  ['eagle', [590, 412], [690, 440], 0.9], ['exchange', [440, 440], [1220, 440], 2.6], ['exchange', [1080, 480], [1080, 720], 1.4], ['exchange', [0, 600], [60, 650], 1.1],
-  ['student', [310, 440], [640, 440], 1.7], ['student', [1200, 452], [420, 452], 1.5], ['student', [660, 432], [1180, 432], 1.8], ['student', [634, 300], [634, 700], 1.6], ['student', [648, 720], [648, 440], 1.7],
-  ['student', [996, 300], [996, 440], 1.3], ['student', [1236, 440], [1236, 330], 1.2], ['student', [1290, 372], [1345, 372], 0.9], ['student', [400, 747], [1040, 747], 1.7], ['student', [1050, 745], [450, 745], 1.5], ['student', [-90, 600], [30, 640], 1.2], ['shukatsu', [-150, 596], [70, 640], 1.7], ['shukatsu', [55, 600], [-150, 628], 1.5],
-  ['student', [1086, 700], [1086, 470], 1.6], ['student', [880, 455], [1000, 435], 1.2],
+  ['guard', [-28, -106], null], ['guard', [-63, 42], null], ['father', [-72, -132], [-30, -117], 1.1], ['father', [8, -20], [16, 6], 1.2], ['father', [36, 24], [52, 60], 0.9],
+  ['prof', [-12, -58], [18, 12], 1.5], ['prof', [66, 116], [94, 184], 1.4], ['obaachan', [-78, -134], [-20, -113], 1.7], ['obaachan', [-122, -100], [-122, -18], 1.6],
+  ['tourist', [-70, -176], [-72, -148], 1], ['tourist', [-60, -130], [-48, -125], 0.7], ['tourist', [-84, 16], [-76, 36], 0.8],
+  ['shinkan', [-22, -84], [-16, -76], 0.6], ['shinkan', [-8, -48], [2, -42], 0.6], ['shinkan', [6, -12], [14, 2], 0.7], ['shinkan', [30, 42], [35, 53], 0.7], ['shinkan', [-24, 20], [-38, 27], 0.7], ['shinkan', [72, 128], [77, 140], 0.6],
+  ['eagle', [8, -30], [18, 8], 0.9], ['exchange', [-24, -92], [16, 8], 2.6], ['exchange', [66, 142], [2, 172], 1.4], ['exchange', [-84, -190], [-74, -178], 1.1],
+  ['student', [-26, -98], [15, -4], 1.7], ['student', [92, 178], [22, 20], 1.5], ['student', [18, 14], [62, 110], 1.8], ['student', [84, -16], [-60, 42], 1.6], ['student', [-62, 40], [12, 8], 1.7],
+  ['student', [54, -84], [-28, -118], 1.3], ['student', [98, 182], [138, 165], 1.2], ['student', [116, 194], [121, 176], 0.9], ['student', [-104, -20], [-22, 162], 1.7], ['student', [-18, 164], [-104, -36], 1.5], ['student', [-68, -168], [-74, -140], 1.4], ['student', [-73, -142], [-68, -170], 1.5], ['shukatsu', [-86, -192], [-70, -176], 1.7], ['shukatsu', [-66, -174], [-94, -199], 1.5],
+  ['student', [48, 151], [-8, 176], 1.6], ['student', [2, 112], [24, 108], 0.8], ['student', [46, 104], [30, 98], 0.8], ['student', [-126, -56], [-114, 0], 1.2],
 ];
 const people = [];
 function cast(kind, a, b, v = 1.3) {
@@ -76,10 +77,11 @@ function vehicle(kind) {
   if (kind === 'van') p.push(box(0.05, 0.4, 2.2, '#2e7d4f', w / 2, 1.1, -0.6), box(0.05, 0.4, 2.2, '#2e7d4f', -w / 2, 1.1, -0.6));
   const m = solid(p); scene.add(m); return { m, w, l };
 }
-ROADS.forEach((r, n) => { const p = r.p.map((a) => P(...a)); for (const dir of [1, -1]) for (let i = 0; i < (n ? 3 : 4); i++) {
-  const path = dir > 0 ? p : p.slice().reverse(), cum = [0]; path.slice(1).forEach((b, k) => cum.push(cum[k] + Math.hypot(b[0] - path[k][0], b[1] - path[k][1])));
-  cars.push({ ...vehicle(pick(['taxi', 'taxi', 'kei', 'kei', 'van'])), path, cum, len: cum.at(-1), s: (cum.at(-1) * (i + Math.random() * 0.5)) / (n ? 3 : 4), v: n ? 11 : 7.5, now: 0, off: (r.w * S) / 4, x: 0, z: 0, h: 0, cool: 0 });
-} });
+for (const r of ROADS) {
+  const path = r.p, cum = [0]; path.slice(1).forEach((b, k) => cum.push(cum[k] + Math.hypot(b[0] - path[k][0], b[1] - path[k][1])));
+  let halt = 0; if (r.stop) { let best = Infinity; for (let q = 0; q < cum.at(-1); q += 0.5) { const [x, z] = along(path, q), d = Math.hypot(x - r.stop[0], z - r.stop[1]); if (d < best) { best = d; halt = q; } } }
+  for (const lane of r.lanes) { const n = r.v > 9 ? 6 : 3; for (let i = 0; i < n; i++) cars.push({ ...vehicle(pick(['taxi', 'taxi', 'kei', 'kei', 'van'])), path, lane, halt, cum, len: cum.at(-1), s: (cum.at(-1) * (i + Math.random() * 0.5)) / n, v: r.v * (lane > 0 ? 0.88 : 1), now: 0, off: -lane, x: 0, z: 0, h: 0, cool: 0 }); }
+}
 
 // Things in the way, re-laid every run
 let obstacles = [], hall = null;
@@ -94,17 +96,17 @@ const OB = {
 };
 const pill2 = (z) => cyl(0.08, 0.08, 1.3, '#33466b', -0.1, 0.12, z, 0, 0, Math.PI / 2);
 function obstacle(kind, x, z, h, parent = scene) {
-  const [m, w, d, y0, y1, mid] = OB[kind](); m.position.set(x, 0, z); m.rotation.y = h; parent.add(m);
+  const [m, w, d, y0, y1, mid] = OB[kind](); m.position.set(x, ground(x, z), z); m.rotation.y = h; parent.add(m);
   const o = { kind, m, w, d, y0, y1, h, x: x + Math.cos(h) * mid, z: z - Math.sin(h) * mid, dead: false, parent };
   obstacles.push(o); return o;
 }
 function layCampus() {
   // [from, to] stretches in map units; one thing every few metres, never blocking the full width
-  for (const [a, b, gap] of [[[310, 420], [1210, 445], 46], [[640, 500], [640, 700], 62], [[1080, 500], [1080, 690], 62], [[110, 497], [250, 368], 60], [[420, 747], [1040, 747], 85], [[1237, 420], [1237, 300], 50]]) {
-    const [ax, az] = P(...a), [bx, bz] = P(...b), l = Math.hypot(bx - ax, bz - az), dir = Math.atan2(bx - ax, bz - az), wide = a[1] === 420 ? 2.6 : 1.4;
-    for (let s = rnd(4, 14); s < l; s += gap * S * rnd(0.75, 1.3)) {
+  for (const [a, b, gap, wide] of [[[-29, -106], [-14, -66], 13, 1.8], [[-10, -56], [15, 4], 13, 3], [[19, 14], [62, 113], 15, 2.6], [[63, 116], [93, 183], 15, 2.4], [[84, -16], [22, 8], 17, 2.6], [[12, 13], [-68, 46], 15, 2.8], [[-68, -133], [-34, -120], 13, 1.4], [[-22, -115], [96, -62], 19, 1.4], [[-105, -90], [-108, -34], 19, 2.2], [[-106, -28], [-20, 168], 24, 2.2], [[-10, 176], [52, 150], 17, 2.4], [[98, 182], [118, 174], 12, 1.8]]) {
+    const [ax, az] = a, [bx, bz] = b, l = Math.hypot(bx - ax, bz - az), dir = Math.atan2(bx - ax, bz - az);
+    for (let s = rnd(4, 14); s < l; s += gap * rnd(0.75, 1.3)) {
       const side = rnd(-wide, wide), x = ax + ((bx - ax) * s) / l + Math.cos(dir) * side, z = az + ((bz - az) * s) / l - Math.sin(dir) * side;
-      if (Object.values(world.doors).some((d) => Math.hypot(d.x - x, d.z - z) < 4.5) || SOLID.some((p) => inside(p, x, z)) || Math.hypot(x - P(...START)[0], z - P(...START)[1]) < 9) continue;
+      if (Object.values(world.doors).some((d) => Math.hypot(d.x - x, d.z - z) < 4.5) || SOLID.some((p) => inside(p, x, z)) || Math.hypot(x - START[0], z - START[1]) < 12) continue;
       obstacle(pick(['cone', 'cone', 'bike', 'bike', 'sign', 'banner']), x, z, dir + rnd(-0.2, 0.2));
     }
   }
@@ -112,8 +114,8 @@ function layCampus() {
 
 // ── State ───────────────────────────────────────────────────────────────────
 const p = { x: 0, z: 0, y: 0, vy: 0, h: 0, speed: 0, slide: 0, stun: 0, safe: 0, coyote: 0, buffer: 0, sprint: 0, genki: 30 };
-const g = { mode: 'menu', where: 'campus', calm: false, left: 0, limit: 1, time: 0, id: '3', floor: 3, room: '', field: null, wait: 0, text: 0, flags: {}, warned: 0, hits: 0, near: 0, ride: null };
-const cam = { yaw: 0, pitch: 0.24, hold: 0, dist: 5, shake: 0 };
+const g = { mode: 'menu', where: 'campus', calm: false, left: 0, limit: 1, time: 0, id: '3', floor: 3, room: '', field: null, wait: 0, text: 0, flags: {}, warned: 0, hits: 0, near: 0, ride: null, light: 0 };
+const cam = { y: 0, yaw: 0, pitch: 0.24, hold: 0, dist: 5, shake: 0 };
 const keys = {}, stick = { x: 0, y: 0, id: null, ox: 0, oy: 0 };
 let segs = SEGMENTS;
 
@@ -145,9 +147,9 @@ function start(calm = false, force) {
   g.id = force ?? pick(ids); const [lo, hi] = DOORS[g.id].floors; g.floor = Math.floor(rnd(lo, hi + 1)); g.room = `${g.id}-${g.floor * 100 + 1 + Math.floor(Math.random() * 20)}`;
   const d = world.doors[g.id], [x, z] = spot(START);
   g.field = new Field(d.x, d.z); g.limit = g.left = Math.round(g.field.at(x, z) / RUN * 1.32 + 17 + (save.wins ? 0 : 10));
-  Object.assign(g, { mode: 'run', where: 'campus', calm, time: 0, wait: 0, text: 7, flags: {}, warned: 0, hits: 0, near: 0, ride: null, cancelled: Math.random() < 0.12 });
-  Object.assign(p, { x, z, y: 0, vy: 0, h: 1.6, speed: 0, slide: 0, stun: 0, safe: 0, sprint: 0, genki: 30 }); segs = SEGMENTS;
-  Object.assign(cam, { yaw: 1.6, pitch: 0.2, hold: 0, shake: 0 }); lobby.group.visible = false; world.world.visible = true;
+  Object.assign(g, { mode: 'run', where: 'campus', calm, time: 0, wait: 0, light: 0, text: 7, flags: {}, warned: 0, hits: 0, near: 0, ride: null, cancelled: Math.random() < 0.12 });
+  Object.assign(p, { x, z, y: 0, vy: 0, h: HEADING, speed: 0, slide: 0, stun: 0, safe: 0, sprint: 0, genki: 30 }); segs = SEGMENTS;
+  Object.assign(cam, { yaw: HEADING, pitch: 0.2, hold: 0, shake: 0 }); lobby.group.visible = false; world.world.visible = true;
   layCampus();
   TAIYAKI.forEach((a, n) => { if (!save.taiyaki.includes(n)) drop('taiyaki', a, n); });
   FOOD.slice().sort(() => Math.random() - 0.5).slice(0, 6).forEach((a) => drop('onigiri', a)); if (!calm) drop('certificate', pick(CERTIFICATE));
@@ -277,13 +279,17 @@ function movePeople(dt) {
     }
   }
 }
+// The Yotsuya crossing: 26 seconds for the people, 14 for the cars. Runs begin on green.
+const crossing = () => g.light % 40 < 26;
 function moveCars(dt) {
+  g.light += dt;
   for (const c of cars) {
     c.cool -= dt;
     // brake for whoever is in front
     let stop = false; const f = (x, z) => { const dx = x - c.x, dz = z - c.z, a = dx * Math.sin(c.h) + dz * Math.cos(c.h), b = dx * Math.cos(c.h) - dz * Math.sin(c.h); return a > 0 && a < c.l / 2 + 4.5 && Math.abs(b) < 1.5; };
     if (g.where === 'campus' && f(p.x, p.z) && p.speed < 2) stop = true;
-    if (cars.some((o) => o !== c && o.path === c.path && f(o.x, o.z))) stop = true;
+    if (cars.some((o) => o !== c && o.path === c.path && o.lane === c.lane && f(o.x, o.z))) stop = true;
+    if (c.halt && crossing() && c.halt - c.s > c.l / 2 && c.halt - c.s < c.l / 2 + 7) stop = true;
     c.now += clamp((stop ? 0 : c.v) - c.now, -16 * dt, 5 * dt); c.s = (c.s + c.now * dt) % c.len;
     let i = 1; while (i < c.cum.length - 1 && c.s > c.cum[i]) i++;
     const [ax, az] = c.path[i - 1], [bx, bz] = c.path[i], t = (c.s - c.cum[i - 1]) / (c.cum[i] - c.cum[i - 1]), h = Math.atan2(bx - ax, bz - az);
@@ -343,41 +349,44 @@ function hud(dt) {
 }
 function updateBubbles(dt) {
   for (let i = bubbles.length - 1; i >= 0; i--) {
-    const b = bubbles[i]; b.t -= dt; v.set(b.who.x, b.who.down > 0 ? 1.1 : 2.15, b.who.z).project(camera);
+    const b = bubbles[i]; b.t -= dt; v.set(b.who.x, ground(b.who.x, b.who.z) + (b.who.down > 0 ? 1.1 : 2.15), b.who.z).project(camera);
     if (b.t <= 0) { b.el.remove(); bubbles.splice(i, 1); continue; }
     b.el.style.opacity = v.z < 1 && b.t > 0 ? Math.min(1, b.t * 3) : 0;
     b.el.style.transform = `translate(-50%,-100%) translate(${clamp((v.x * 0.5 + 0.5) * innerWidth, 95, innerWidth - 95)}px,${clamp((-v.y * 0.5 + 0.5) * innerHeight, 120, innerHeight - 60)}px)`;
   }
 }
-const blocked = (x, z) => (g.where === 'campus' ? SOLID.some((s) => inside(s, x, z)) : g.where === 'lobby' ? Math.abs(x - LOBBY.x) > 5.7 || Math.abs(z - LOBBY.z) > 7.6 : Math.abs(x - HALL.x) > 2.25 || Math.abs(z - HALL.z) > 32.6);
+const TRUNKS = TREES.filter(([x, z]) => x > -140 && x < 150 && z > -215 && z < 215);
+const blocked = (x, z) => (g.where === 'campus' ? TRUNKS.some(([a, b]) => Math.abs(a - x) < 0.6 && Math.abs(b - z) < 0.6) || SOLID.some((s) => inside(s, x, z)) : g.where === 'lobby' ? Math.abs(x - LOBBY.x) > 5.7 || Math.abs(z - LOBBY.z) > 7.6 : Math.abs(x - HALL.x) > 2.25 || Math.abs(z - HALL.z) > 32.6);
 function aim(dt) {
   if (g.mode === 'menu') {
-    // the view from Yotsuya crossing: Sophia Tower, Buildings 7 and 2, St. Ignatius
-    const t = performance.now() / 1000, wide = innerWidth > innerHeight, [cx, cz] = P(23, 470), yaw = (wide ? 2.14 : 1.96) + Math.sin(t * 0.15) * 0.02, a = wide ? yaw - 0.5 : yaw - 0.12;
+    // the view across Yotsuya crossing: Sophia Tower, Buildings 7 and 2, St. Ignatius
+    const t = performance.now() / 1000, wide = innerWidth > innerHeight, cx = -61, cz = -163, y = ground(cx, cz), yaw = (wide ? 1.12 : 0.74) + Math.sin(t * 0.15) * 0.02, a = wide ? yaw - 0.5 : yaw + 0.2;
     Object.assign(p, { x: cx + Math.sin(a) * 4.6, z: cz + Math.cos(a) * 4.6, h: a + Math.PI + 0.25 }); cam.yaw = yaw;
-    camera.position.set(cx, 1.35, cz); camera.lookAt(cx + Math.sin(yaw) * 10, wide ? 3.5 : 3.9, cz + Math.cos(yaw) * 10); camera.fov = wide ? 52 : 70; camera.updateProjectionMatrix(); return;
+    camera.position.set(cx, y + 1.35, cz); camera.lookAt(cx + Math.sin(yaw) * 10, y + (wide ? 4.3 : 5), cz + Math.cos(yaw) * 10); camera.fov = wide ? 52 : 70; camera.updateProjectionMatrix(); return;
   }
   const indoor = g.where !== 'campus', dist = indoor ? 3.6 : p.sprint > 0 ? 5.9 : 5; cam.dist += (dist - cam.dist) * Math.min(1, dt * 4);
+  cam.y += (ground(p.x, p.z) - cam.y) * Math.min(1, dt * 12); if (Math.abs(ground(p.x, p.z) - cam.y) > 6) cam.y = ground(p.x, p.z);
   const cy = Math.cos(cam.pitch), dx = -Math.sin(cam.yaw) * cy, dz = -Math.cos(cam.yaw) * cy; let d = cam.dist;
   for (let s = 0.4; s <= cam.dist; s += 0.2) if (blocked(p.x + dx * s, p.z + dz * s)) { d = Math.max(0.5, s - 0.35); break; }
   cam.shake = Math.max(0, cam.shake - dt); const q = cam.shake * 0.5;
   camera.position.set(p.x + dx * d + rnd(-q, q), Math.max(0.4, 1.55 + p.y * 0.5 + Math.sin(cam.pitch) * d + rnd(-q, q)), p.z + dz * d);
+  camera.position.y = Math.max(cam.y + camera.position.y, ground(camera.position.x, camera.position.z) + 0.5);
   if (indoor) camera.position.y = Math.min(2.9, camera.position.y);
-  camera.lookAt(p.x, 1.5 + p.y * 0.5, p.z);
+  camera.lookAt(p.x, cam.y + 1.5 + p.y * 0.5, p.z);
   const fov = (p.sprint > 0 ? 74 : 62) + (innerWidth < innerHeight ? 8 : 0); camera.fov += (fov - camera.fov) * Math.min(1, dt * 5); camera.updateProjectionMatrix();
 }
 function render(dt) {
   aim(dt); const t = performance.now() / 1000;
-  hero.group.position.set(p.x, p.y, p.z); hero.group.rotation.y = p.h; hero.group.visible = !g.ride;
+  hero.group.position.set(p.x, ground(p.x, p.z) + p.y, p.z); hero.group.rotation.y = p.h; hero.group.visible = !g.ride;
   const won = g.mode === 'end' && $('end').dataset.kind === 'won';
   hero.animate(dt, g.mode === 'run' ? p.speed : 0, won ? 'cheer' : p.y > 0.05 ? 'jump' : p.slide > 0 ? 'slide' : '', p.stun > 0.35 && g.where !== 'hall' ? 0.75 : 0);
   const out = g.where === 'campus';
-  for (const o of people) { const away = Math.hypot(o.x - camera.position.x, o.z - camera.position.z), near = out && away < 95 && (g.mode !== 'menu' || away > 9); o.m.group.visible = near; if (!near) continue; o.m.group.position.set(o.x, 0, o.z); o.m.group.rotation.y = o.h; o.m.animate(dt, o.down > 0 ? 0 : o.len > 1 ? o.speed : 0, '', clamp(o.down * 2, 0, 1)); }
-  for (const c of cars) { c.m.visible = out; c.m.position.set(c.x, 0, c.z); c.m.rotation.y = c.h; }
-  for (const o of items) { o.mesh.visible = out; o.mesh.rotation.y = t * 2; o.mesh.position.y = 1.05 + Math.sin(t * 3 + o.x) * 0.12; }
+  for (const o of people) { const away = Math.hypot(o.x - camera.position.x, o.z - camera.position.z), near = out && away < 95 && (g.mode !== 'menu' || away > 9); o.m.group.visible = near; if (!near) continue; o.m.group.position.set(o.x, ground(o.x, o.z), o.z); o.m.group.rotation.y = o.h; o.m.animate(dt, o.down > 0 ? 0 : o.len > 1 ? o.speed : 0, '', clamp(o.down * 2, 0, 1)); }
+  for (const c of cars) { c.m.visible = out; c.m.position.set(c.x, ground(c.x, c.z), c.z); c.m.rotation.y = c.h; }
+  for (const o of items) { o.mesh.visible = out; o.mesh.rotation.y = t * 2; o.mesh.position.y = o.y + 1.05 + Math.sin(t * 3 + o.x) * 0.12; }
   for (const o of obstacles) if (o.dead && o.fall < 1) { o.fall = Math.min(1, o.fall + dt * 4); o.m.rotation.set(o.fall * 1.45, o.h, 0, 'YXZ'); }
-  if (out) world.update(dt, t, camera.position);
-  sun.position.set(p.x - 38, 68, p.z + 34); sun.target.position.set(p.x, 0, p.z);
+  if (out) world.update(dt, t, camera.position, crossing());
+  sun.position.set(p.x + 62, 78, p.z - 8); sun.target.position.set(p.x, ground(p.x, p.z), p.z); // a spring morning, from the east
   updateBubbles(dt); renderer.render(scene, camera);
 }
 
@@ -426,4 +435,4 @@ for (const e of document.querySelectorAll('.reopen')) e.addEventListener('click'
 for (const e of document.querySelectorAll('.soundbtn')) e.addEventListener('click', () => { setSound(!sound.on); refresh(); });
 
 refresh(); document.body.classList.add('ready'); requestAnimationFrame(frame);
-window.lateForSophia = { g, p, cam, save, step, start, world, lobby, get hall() { return hall; }, items, people, doJump, doSlide, pause, renderer };
+window.lateForSophia = { g, p, cam, save, step, start, world, lobby, get hall() { return hall; }, items, people, doJump, doSlide, pause, renderer, camera, scene };

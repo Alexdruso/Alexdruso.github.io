@@ -91,6 +91,8 @@ export const PLACES = {
   main: 'Main Gate. The guard has already seen you.',
   seven: '7-Eleven, Building 12, B1. You do not have time. You are looking at the egg sando.',
   brick: 'Building 1, 1932. It survived air raids and first period. The steps are for people with free time.',
+  garden: 'The Kulturheim: an old wooden villa in a quiet garden. You are the loudest thing here since 1912.',
+  courtyard: 'Active Commons. People lying on the grass. They do not have first period. You hate them.',
   library: 'The Library. Open early. You have only heard rumours.',
 };
 
