@@ -54,7 +54,7 @@ const CAST = [
   ['shinkan', [345, 432], [365, 412], 0.6], ['shinkan', [455, 442], [480, 425], 0.6], ['shinkan', [600, 435], [640, 455], 0.7], ['shinkan', [760, 440], [790, 452], 0.7], ['shinkan', [642, 560], [636, 620], 0.7], ['shinkan', [1050, 440], [1070, 450], 0.6],
   ['eagle', [590, 412], [690, 440], 0.9], ['exchange', [440, 440], [1220, 440], 2.6], ['exchange', [1080, 480], [1080, 720], 1.4], ['exchange', [0, 600], [60, 650], 1.1],
   ['student', [310, 440], [640, 440], 1.7], ['student', [1200, 452], [420, 452], 1.5], ['student', [660, 432], [1180, 432], 1.8], ['student', [634, 300], [634, 700], 1.6], ['student', [648, 720], [648, 440], 1.7],
-  ['student', [996, 300], [996, 440], 1.3], ['student', [1236, 440], [1236, 330], 1.2], ['student', [1290, 372], [1345, 372], 0.9], ['student', [400, 747], [1040, 747], 1.7], ['student', [1050, 745], [450, 745], 1.5], ['student', [-90, 600], [30, 640], 1.2],
+  ['student', [996, 300], [996, 440], 1.3], ['student', [1236, 440], [1236, 330], 1.2], ['student', [1290, 372], [1345, 372], 0.9], ['student', [400, 747], [1040, 747], 1.7], ['student', [1050, 745], [450, 745], 1.5], ['student', [-90, 600], [30, 640], 1.2], ['shukatsu', [-150, 596], [70, 640], 1.7], ['shukatsu', [55, 600], [-150, 628], 1.5],
   ['student', [1086, 700], [1086, 470], 1.6], ['student', [880, 455], [1000, 435], 1.2],
 ];
 const people = [];
@@ -146,8 +146,8 @@ function start(calm = false, force) {
   const d = world.doors[g.id], [x, z] = spot(START);
   g.field = new Field(d.x, d.z); g.limit = g.left = Math.round(g.field.at(x, z) / RUN * 1.32 + 17 + (save.wins ? 0 : 10));
   Object.assign(g, { mode: 'run', where: 'campus', calm, time: 0, wait: 0, text: 7, flags: {}, warned: 0, hits: 0, near: 0, ride: null, cancelled: Math.random() < 0.12 });
-  Object.assign(p, { x, z, y: 0, vy: 0, h: 1.9, speed: 0, slide: 0, stun: 0, safe: 0, sprint: 0, genki: 30 }); segs = SEGMENTS;
-  Object.assign(cam, { yaw: 1.9, pitch: 0.24, hold: 0, shake: 0 }); lobby.group.visible = false; world.world.visible = true;
+  Object.assign(p, { x, z, y: 0, vy: 0, h: 1.6, speed: 0, slide: 0, stun: 0, safe: 0, sprint: 0, genki: 30 }); segs = SEGMENTS;
+  Object.assign(cam, { yaw: 1.6, pitch: 0.2, hold: 0, shake: 0 }); lobby.group.visible = false; world.world.visible = true;
   layCampus();
   TAIYAKI.forEach((a, n) => { if (!save.taiyaki.includes(n)) drop('taiyaki', a, n); });
   FOOD.slice().sort(() => Math.random() - 0.5).slice(0, 6).forEach((a) => drop('onigiri', a)); if (!calm) drop('certificate', pick(CERTIFICATE));
@@ -155,7 +155,7 @@ function start(calm = false, force) {
   save.runs++; store();
   for (const id of ['title', 'end', 'pause', 'letter']) show(id, false); show('hud'); document.body.classList.add('playing');
   $('room').textContent = g.room; $('num').textContent = g.id; $('subject').textContent = CLASSES[g.id]; $('building').textContent = g.id === 'L' ? 'Library' : `Building ${g.id}`; $('found').textContent = `${save.taiyaki.length}/5`;
-  $('clockbox').classList.toggle('calm', calm); say(calm ? 'No clock. Go and look for taiyaki.' : `${PERSONAL.her ? PERSONAL.her + '! ' : ''}First period starts at 9:00. ${g.id === 'L' ? 'The Library' : 'Building ' + g.id}, floor ${g.floor}. RUN.`, 4);
+  $('clockbox').classList.toggle('calm', calm); say(calm ? 'No clock. Go and look for taiyaki.' : `${PERSONAL.her ? PERSONAL.her + '! ' : ''}The train was on time. First period is at 9:00. ${g.id === 'L' ? 'The Library' : 'Building ' + g.id}, floor ${g.floor}. RUN.`, 4);
   music(true);
 }
 function finish(kind) {

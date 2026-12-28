@@ -1,7 +1,7 @@
 // Builds the scenery: ground, buildings, church, station, trees, and the two interiors.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { P, S, BUILDINGS, CHURCH, DOORS, FENCES, BOUNDS, ROADS, MAIN_STREET, FIVE, SPIRE, STATUE, spot } from './campus.js';
+import { P, S, BUILDINGS, CHURCH, DOORS, FENCES, BOUNDS, ROADS, MAIN_STREET, FIVE, SPIRE, STATUE, FIELD, spot } from './campus.js';
 import { box, cyl, ball, pill, paint, solid, sign, canvasTexture, JP } from './shapes.js';
 
 const flat = (pts, y, mat) => {
@@ -105,6 +105,58 @@ function landmarks(world, outline) {
   { const [x, z] = P(578, 154), s = sign(4.6, 1, '#1f5a41', [['COFFEE  (you are late)', 0.5, 0.54]]); s.position.set(x - 0.4, 4.6, z + 0.9); s.rotation.y = -0.35; world.add(s); }
 }
 
+/** Yotsuya station's Kojimachi entrance, the JR line behind it, and the Marunouchi
+ *  subway line, which here runs above ground beside the Sanadabori sports field. */
+function yotsuya(world, outline) {
+  const st = new THREE.Group(), [sx, sz] = P(-130, 612); st.position.set(sx, 0, sz); st.rotation.y = Math.PI / 2; world.add(st); // local +z faces the plaza
+  const add = (m, x, y, z, ry = 0) => { m.position.set(x, y, z); m.rotation.y = ry; st.add(m); return m; };
+  const stone = '#aaa9a3', dark = '#3a3d40', b = [];
+  for (const s of [-1, 1]) { b.push(box(3.6, 7.6, 17, stone, s * 11.4, 3.8, -8.5), box(0.7, 4.4, 0.9, dark, s * 9.4, 2.2, -0.1), box(3, 2.1, 1.2, '#5f8a45', s * 11.4, 1.05, 0.9), box(3.2, 0.5, 1.4, '#8d8a82', s * 11.4, 0.25, 0.9)); for (let i = 0; i < 6; i++) b.push(ball(0.28, i % 2 ? '#e0a33b' : '#c9552f', s * 11.4 - 1.2 + i * 0.48, 1.5 + (i % 3) * 0.35, 1.45)); }
+  b.push(box(26.4, 3.3, 0.9, stone, 0, 5.95, 0), box(26.8, 0.35, 1.3, '#7d7d79', 0, 7.7, 0), box(19.2, 0.2, 17, '#c08a56', 0, 4.4, -8.5), box(19.2, 0.06, 17, '#c9ad86', 0, 0.02, -8.5), box(19.2, 3.2, 0.5, stone, 0, 6, -17));
+  for (let x = -12; x <= 12; x += 2) b.push(box(0.07, 3.3, 0.95, '#8a8a85', x, 5.95, 0));
+  for (let z = -2; z > -16; z -= 3) b.push(box(19, 0.28, 0.4, '#a87443', 0, 4.25, z));
+  // the pale green barrel roof with its strip of café windows
+  const vault = new THREE.CylinderGeometry(8.5, 8.5, 26.2, 28, 1, false, 0, Math.PI); vault.rotateZ(Math.PI / 2); vault.scale(1, 0.66, 1); b.push(paint(vault, '#b9cdbd', 0, 7.7, -8.5));
+  for (let x = -12; x <= 12; x += 3) { const rib = new THREE.CylinderGeometry(8.56, 8.56, 0.1, 28, 1, false, 0, Math.PI); rib.rotateZ(Math.PI / 2); rib.scale(1, 0.66, 1); b.push(paint(rib, '#9fb8a6', x, 7.7, -8.5)); }
+  b.push(box(15.6, 2.1, 3.4, '#a9beae', 0, 9, -1.7), box(15, 1.6, 3.4, '#20262b', 0, 9, -1.6), box(0.4, 1.7, 3.5, '#a9beae', 0, 9, -1.6));
+  // ticket gates, ticket machines, a kiosk and the yellow tactile strip
+  for (let x = -5; x <= 5; x += 2) b.push(box(0.34, 1.05, 2, '#4a5054', x, 0.52, -10.6), box(0.36, 0.12, 2.02, '#4fae5b', x, 1.08, -10.6), box(0.3, 0.05, 0.4, '#58b7e8', x, 1.16, -9.8));
+  b.push(box(0.4, 0.05, 25, '#e3b72f', 0, 0.06, 1), box(4, 0.05, 0.4, '#e3b72f', 0, 0.06, 13));
+  for (let i = 0; i < 4; i++) b.push(box(0.5, 1.7, 1.1, i % 2 ? '#dfe5e8' : '#7fa8c9', 9.3, 0.95, -3 - i * 1.4), box(0.1, 0.5, 0.7, '#1f3340', 9.02, 1.3, -3 - i * 1.4));
+  b.push(box(0.8, 1, 5, '#e9e2d2', -9.2, 0.5, -5), box(0.7, 1.9, 5, '#cfe5da', -9.4, 2.2, -5), box(18.6, 1.1, 0.12, '#9aa1a5', 0, 0.55, -17.3));
+  for (let i = 0; i < 7; i++) b.push(ball(0.13, i % 2 ? '#fff' : '#d98a4b', -8.95, 1.12, -3 - i * 0.65));
+  st.add(solid(b));
+  add(sign(7.5, 1.7, stone, [['四ッ谷駅', 0.56, 0.4, '#25282b'], ['YOTSUYA STATION', 0.2, 0.84, '#25282b']]), 1.5, 5.95, 0.5);
+  for (const x of [-3.8, 3.8]) add(sign(6.4, 0.42, '#8f1f2b', [['COFFEE YOU HAVE NO TIME FOR', 0.72, 0.55]]), x, 9.62, 0.13);
+  add(sign(6, 0.8, '#2f8f4e', [['改札口  Tickets  /  back to bed', 0.44, 0.54]]), 0, 3.7, -9.4);
+  add(sign(6, 0.8, '#f3c623', [['麹町口  Kojimachi Exit  /  Sophia Univ.', 0.4, 0.54, '#222']]), 0, 3.75, -3, Math.PI);
+  add(sign(3.4, 1.9, '#fbfbf8', [['路線図', 0.2, 0.2, '#222'], ['home  ●━━●  Yotsuya', 0.13, 0.5, '#e8762c'], ['(40 min + 5 min + 5 min + 5 min)', 0.09, 0.78, '#555']]), 9.35, 3, -5.2, -Math.PI / 2);
+  add(sign(4, 0.6, '#1d6b3a', [['ONIGIRI  おにぎり', 0.62, 0.54]]), -9, 3.45, -5, Math.PI / 2);
+
+  // JR platforms and an orange-striped train behind the gates
+  const jr = [], px = P(-228, 0)[0]; for (const o of [0, -13]) { jr.push(box(5, 1.1, 210, '#b8b3a8', px + o, 0.55, sz), box(0.3, 0.03, 210, '#e3b72f', px + o + 2, 1.13, sz), box(6, 0.25, 150, '#5d7a68', px + o, 5, sz)); for (let z = -70; z <= 70; z += 14) jr.push(cyl(0.14, 0.14, 4, '#6f7a74', px + o, 3, sz + z)); }
+  world.add(solid(jr));
+  const name = sign(3.6, 1.3, '#fbfbf8', [['四ツ谷', 0.42, 0.3, '#222'], ['Yotsuya', 0.2, 0.62, '#222']], '#e8762c'); name.position.set(px + 1, 3, sz); name.rotation.y = Math.PI / 2; world.add(name);
+  const rake = (n, stripe, body) => { const p = []; for (let i = 0; i < n; i++) p.push(box(2.8, 2.9, 18.6, body, 0, 0, i * 19.4), box(2.86, 0.35, 18.6, stripe, 0, -0.55, i * 19.4), box(2.86, 0.8, 17, '#2d3a44', 0, 0.45, i * 19.4)); const m = solid(p); world.add(m); return m; };
+  const chuo = rake(6, '#e8762c', '#d8dadb'); chuo.position.set(px - 6.5, 2.3, 0);
+
+  // Sanadabori: a sandy pitch behind green nets, with the metro platform above it
+  world.add(flat(outline(FIELD), 0.02, std('#d9bf95')));
+  const f = [], bar = (x0, y0, x1, y1, c, w = 0.12, h = 0.04, y = 0.06) => { const [ax, az] = P(x0, y0), [bx, bz] = P(x1, y1), l = Math.hypot(bx - ax, bz - az); f.push(box(w, h, l, c, (ax + bx) / 2, y, (az + bz) / 2, 0, Math.atan2(bx - ax, bz - az))); };
+  for (const l of [[380, 820, 900, 820], [380, 940, 900, 940], [380, 820, 380, 940], [900, 820, 900, 940], [640, 820, 640, 940]]) bar(...l, '#fff');
+  for (const x of [380, 900]) { bar(x, 868, x, 892, '#fff', 0.12, 0.12, 2.4); for (const y of [868, 892]) { const [gx, gz] = P(x, y); f.push(cyl(0.06, 0.06, 2.4, '#fff', gx, 1.2, gz)); } }
+  const net = [], edge = [[60, 716], [160, 716], [352, 797], [960, 797]];
+  edge.slice(1).forEach((q, i) => { const [ax, az] = P(...edge[i]), [bx, bz] = P(...q), l = Math.hypot(bx - ax, bz - az), n = Math.round(l / 7); const g = new THREE.PlaneGeometry(l, 3.4); g.rotateY(-Math.atan2(bz - az, bx - ax)); g.translate((ax + bx) / 2, 1.7, (az + bz) / 2); net.push(g); for (let k = 0; k <= n; k++) f.push(cyl(0.05, 0.05, 3.6, '#4d7a63', ax + ((bx - ax) * k) / n, 1.8, az + ((bz - az) * k) / n)); });
+  world.add(new THREE.Mesh(mergeGeometries(net), new THREE.MeshStandardMaterial({ color: '#1f8f6c', transparent: true, opacity: 0.3, side: THREE.DoubleSide, depthWrite: false })));
+  const [mx] = P(420, 0), mz = P(0, 990)[1];
+  f.push(box(420, 0.9, 9, '#8d8c86', mx, 4.4, mz), box(420, 1.1, 0.25, '#a7a69f', mx, 5.3, mz - 4.4), box(130, 0.4, 8, '#3f5f86', mx, 9, mz), box(130, 0.5, 0.3, '#2f6fb0', mx, 8.7, mz - 4));
+  for (let k = -200; k <= 200; k += 20) f.push(box(1.6, 4, 6, '#9c9b94', mx + k, 2, mz)); for (let k = -64; k <= 64; k += 8) f.push(box(0.25, 3.4, 0.25, '#34434f', mx + k, 7, mz - 4));
+  world.add(solid(f));
+  const plat = sign(17, 2, '#fbfbf8', [['丸ノ内線  四ツ谷  Yotsuya', 0.5, 0.4, '#222']], '#d7263d'); plat.position.set(mx, 6.9, mz - 4.3); plat.rotation.y = Math.PI; world.add(plat);
+  const m = [], metro = new THREE.Group(); for (let i = 0; i < 6; i++) m.push(box(17.4, 2.9, 2.7, '#d7263d', i * 18, 0, 0), box(17.4, 0.5, 2.76, '#f6f4ef', i * 18, -0.55, 0), box(16, 0.85, 2.76, '#26323b', i * 18, 0.5, 0)); metro.add(solid(m)); metro.position.set(0, 6.4, mz + 1); world.add(metro);
+  return { chuo, metro };
+}
+
 export function buildWorld(scene) {
   const world = new THREE.Group(); scene.add(world);
   const outline = (p) => p.map((a) => P(...a));
@@ -167,12 +219,7 @@ export function buildWorld(scene) {
   put(sign(6.6, 1.2, '#5d1f2c', [['SOUTH GATE  南門', 0.5, 0.52]]), [1080, 738], 4.2, 0);
   put(sign(4, 1.2, '#f6f6f2', [['7-ONIGIRI', 0.36, 0.36, '#1d6b3a'], ['B1F  ↓  open 8:00', 0.26, 0.76, '#c0392b']]), [262, 445], 3.4, Math.PI);
 
-  // station
-  const sta = [box(44, 9, 12, '#cfc8ba', 0, 4.5, 0), box(46, 0.5, 15, '#6d6a64', 0, 9.2, 1), box(9, 3.8, 0.4, '#2c3136', 0, 1.9, 6.1)];
-  const st = solid(sta); { const [x, z] = P(-160, 612); st.position.set(x, 0, z); st.rotation.y = Math.PI / 2; } world.add(st);
-  put(sign(13, 3.2, '#fbfbf8', [['四ツ谷', 0.38, 0.27, '#222'], ['Yotsuya', 0.2, 0.56, '#222'], ['← sleep            first period →', 0.11, 0.9, '#444']], '#e8762c'), [-137.5, 612], 6.2, Math.PI / 2);
-  const tr = []; for (let i = 0; i < 6; i++) tr.push(box(2.8, 2.9, 18.6, '#d8dadb', 0, 0, i * 19.4), box(2.86, 0.35, 18.6, '#e8762c', 0, -0.55, i * 19.4), box(2.86, 0.8, 17, '#2d3a44', 0, 0.45, i * 19.4));
-  const train = solid(tr); train.position.set(P(-205, 0)[0], 4.6, 0); world.add(train);
+  const trains = yotsuya(world, outline);
 
   // doors: a dark entrance, a canopy and the red number disc from the campus map
   const doors = {}, parts = [];
@@ -209,9 +256,9 @@ export function buildWorld(scene) {
   const petals = new THREE.Points(pg, new THREE.PointsMaterial({ color: '#ffc9d8', size: 0.13 })); petals.frustumCulled = false; world.add(petals);
 
   return {
-    world, doors, train,
+    world, doors,
     update(dt, t, cam) {
-      train.position.z = P(0, 1500)[1] - ((t * 24) % 900);
+      trains.chuo.position.z = P(0, 1500)[1] - ((t * 24) % 900); trains.metro.position.x = P(-600, 0)[0] + ((t * 17) % 760);
       for (let i = 0; i < N; i++) { const k = i * 3; pp[k] += Math.sin(t + i) * dt * 0.7 + dt * 0.8; pp[k + 1] -= dt * (0.7 + (i % 5) * 0.12); for (const [o, c0, s] of [[0, cam.x - 20, 40], [1, 0, 14], [2, cam.z - 20, 40]]) pp[k + o] = c0 + ((((pp[k + o] - c0) % s) + s) % s); }
       pg.attributes.position.needsUpdate = true;
     },

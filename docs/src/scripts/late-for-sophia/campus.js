@@ -15,6 +15,7 @@ export const BUILDINGS = [
   { air: 1, p: [[405, 274], [527, 147], [617, 235], [600, 350], [497, 357], [450, 340]], lift: 20.4, h: 38.4, m: 'fins' },
   { air: 1, p: [[438, 240], [517, 158], [597, 236], [585, 334], [505, 338], [462, 304]], lift: 38.4, h: 77, m: 'fins' },
   { air: 1, p: [[490, 200], [517, 172], [585, 238], [576, 322], [545, 325]], lift: 77, h: 83, m: 'panel' },
+  { p: box(-132, 593, -129, 596), h: 4.4, m: 'panel' }, // the pillar in the station entrance
   { id: '15', p: [[570, 100], [610, 150], [600, 162], [553, 132]], h: 11.5, lift: 4, m: 'timber', core: [[572, 106], [605, 148], [598, 157], [559, 131]], coreM: 'dark' },
   { p: [[670, 212], [798, 222], [815, 345], [815, 402], [762, 400], [752, 250], [712, 250], [712, 420], [670, 420]], h: 17, m: 'beige' },
   { id: '12', p: [[205, 447], [340, 447], [340, 465], [358, 465], [358, 500], [250, 475], [205, 475]], h: 22, m: 'tile' },
@@ -63,7 +64,8 @@ export const FENCES = [
   [[427, 738], [622, 738]], [[658, 738], [1066, 738]], [[1094, 738], [1240, 738]], [[700, 733], [700, 738]],
   [[570, 100], [527, 147]], [[600, 162], [625, 215]], [[1245, 543], [1250, 585]], [[1236, 585], [1250, 585]],
 ];
-export const BOUNDS = [[-130, 520], [15, 533], [560, 18], [625, 95], [625, 215], [660, 196], [985, 226], [1120, 240], [1335, 158], [1460, 140], [1445, 470], [1250, 470], [1250, 738], [1390, 738], [1390, 784], [362, 784], [168, 704], [60, 704], [-130, 704]];
+export const BOUNDS = [[-130, 520], [15, 533], [560, 18], [625, 95], [625, 215], [660, 196], [985, 226], [1120, 240], [1335, 158], [1460, 140], [1445, 470], [1250, 470], [1250, 738], [1390, 738], [1390, 784], [362, 784], [168, 704], [60, 704], [-130, 704],
+  [-130, 643], [-186, 643], [-186, 581], [-130, 581]]; // the station concourse
 
 // Roads: centre line, width in map units
 export const ROADS = [
@@ -71,14 +73,15 @@ export const ROADS = [
   { p: [[20, 580], [600, 32]], w: 40 },
 ];
 export const MAIN_STREET = box(290, 396, 1257, 462);
-export const START = [-55, 640];
-export const TRAIN = [-122, 612];
+export const START = [-146, 612];
+export const TRAIN = [-184, 612];
 export const FIVE = [1236, 262];
+export const FIELD = [[60, 716], [160, 716], [352, 797], [960, 797], [960, 960], [60, 960]]; // Sanadabori, in the old castle moat
 export const SPIRE = [268, 672], STATUE = [1089, 469];
 export const TAIYAKI = [[118, 560], [600, 655], [1000, 290], [1105, 720], [1300, 375]];
 export const CERTIFICATE = [[-30, 560], [40, 690], [430, 260], [330, 740], [240, 420]];
 export const FOOD = [[330, 420], [640, 520], [700, 440], [935, 445], [1235, 380], [1080, 600], [820, 742], [130, 480], [640, 330]];
-export const SPOTS = { station: [-55, 640], church: [150, 490], north: [285, 425], main: [640, 725], seven: [335, 435], brick: [640, 600], tower: [540, 405], statue: [1080, 478], library: [1080, 440] };
+export const SPOTS = { station: [-100, 612], field: [270, 768], church: [150, 490], north: [285, 425], main: [640, 725], seven: [335, 435], brick: [640, 600], tower: [540, 405], statue: [1080, 478], library: [1080, 440] };
 
 // Everything solid, as segments in metres
 const ring = (p) => p.map((a, i) => [a, p[(i + 1) % p.length]]);
@@ -107,7 +110,7 @@ export function pushOut(p, r, segs) {
 }
 
 // ── Walkable grid (1 m cells) and distance fields for the arrow and the professor
-const [X0, Z0] = P(-135, 10), [X1, Z1] = P(1465, 790);
+const [X0, Z0] = P(-195, 10), [X1, Z1] = P(1465, 790);
 const W = Math.ceil(X1 - X0), H = Math.ceil(Z1 - Z0), free = new Uint8Array(W * H);
 for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) {
   const x = X0 + i + 0.5, z = Z0 + j + 0.5;

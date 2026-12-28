@@ -82,6 +82,7 @@ export const LIFT = ['Waiting for the elevator. So is everyone else.', 'It is go
 export const STAIRS = ['Stairs. Your knees have left the chat.', 'You are doing this for the attendance points.', 'Sophia means wisdom. Wisdom would have woken up earlier.'];
 
 export const PLACES = {
+  field: 'Sanadabori: a sports field in the old castle moat. Even the goalkeeper is on time.',
   station: 'Yotsuya: a subway line that runs above your head, and another at the centre of the Earth.',
   church: 'St. Ignatius. A quick prayer costs 0.4 seconds. The needle points at the time.',
   tower: 'Sophia Tower, 17 floors. The top ones are offices, full of people who arrived on time.',
