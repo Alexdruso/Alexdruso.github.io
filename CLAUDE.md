@@ -139,9 +139,6 @@ gitignored.
   order). `description` supports inline Markdown (e.g. `` `code` ``).
 - **CV**: edit `docs/cv-src/cv.tex` and the `docs/cv-src/cv/*.tex` sections; CI
   regenerates the PDF.
-- **Flats** (`/flats/`): an unlisted, `noindex` page. Never add it to the nav, sitemap,
-  search index or home page. Edit `docs/src/data/flats.json` to update it. The repo is
-  public: neutral listing facts only, no names, budgets, offers, preferences or plans.
 - **Study Notes**: add an HTML file to `docs/src/notes/` named
   `YYYY-MM-DD-slug.html`; it is served at `/slug/` and appears on `/study-notes/`,
   in the search palette, the feed and the sitemap automatically. **Before writing
