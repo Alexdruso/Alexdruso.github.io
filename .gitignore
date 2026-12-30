@@ -24,5 +24,3 @@ cv.log
 cv.out
 cv.pdf
 
-# HINT pose model (made by docs/scripts/hint/convert_pose_model.py; non-commercial weights)
-docs/static/hint-models/

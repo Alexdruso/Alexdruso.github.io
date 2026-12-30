@@ -1,0 +1,27 @@
+Model files for the HINT page. The MIT licence of this repository does NOT
+cover this folder. Each file keeps the licence of the work it was made from.
+
+pose-0.bin, pose-1.bin, pose-2.bin, pose.json
+  InstantHMR "medium", https://huggingface.co/momolesang/InstantHMR
+  SAM License (LICENSE-SAM.txt). FOR NON-COMMERCIAL USE ONLY: its authors
+  restrict these weights because some training images are licensed for research
+  or non-commercial use only.
+  Modified: fixed to one picture at a time, constants folded, partly converted
+  to half precision, split into parts (docs/scripts/hint/convert_pose_model.py).
+
+body.bin, body.json
+  Tables from InstantHMR's mhr-body.onnx (same address), SAM License
+  (LICENSE-SAM.txt). The body model in it is the Momentum Human Rig by Meta,
+  https://github.com/facebookresearch/MHR, Apache-2.0 (LICENSE-APACHE-2.0.txt).
+  Modified: repacked as plain tables, with a left-right vertex map added
+  (docs/scripts/hint/convert_body_model.py).
+
+cutout.bin
+  MODNet by Zhanghan Ke et al., https://github.com/ZHKKKe/MODNet, from the ONNX
+  export at https://huggingface.co/Xenova/modnet. Apache-2.0
+  (LICENSE-APACHE-2.0.txt).
+  Modified: three convolutions rewritten as equal sums
+  (docs/scripts/hint/convert_cutout_model.py).
+
+The SAM License also forbids, among other things, military use and uses
+prohibited by trade controls. Read it before you reuse these files.

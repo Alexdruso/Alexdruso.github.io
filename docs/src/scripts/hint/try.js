@@ -33,7 +33,7 @@ const HTML = `
         <li>Phone held still, even light</li>
       </ul>
       <label class="ht-button ht-main">Film or choose a video<input type="file" accept="video/*"></label>
-      <p class="ht-small">A test version. It downloads about 110 MB the first time, so use Wi-Fi, and keep this page in front.</p>
+      <p class="ht-small">A test version. It downloads about 110 MB the first time, so use Wi-Fi, and keep this page in front. The models are for non-commercial use: <a data-notice>credits and licences</a>.</p>
     </section>
     <section data-view="work" hidden>
       <h1>Learning the person</h1>
@@ -77,6 +77,7 @@ const nextFrame = () => new Promise((r) => { requestAnimationFrame(() => r()); s
  */
 export function mount(root, assets) {
   root.innerHTML = HTML;
+  root.querySelector('[data-notice]').href = `${assets.models}NOTICE.txt`;
   const $ = (s) => root.querySelector(s);
   const quick = location.hash === '#quick';
   const C = quick ? QUICK : FULL;

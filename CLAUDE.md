@@ -153,9 +153,12 @@ gitignored.
   (WebGPU Gaussian-splat trainer with hand-derived gradients, pose correction and the
   left-right symmetry prior), `moves.js`. Two unlinked, `noindex` pages:
   `/hint/try/` runs all of it on a clip, `/hint/bench/` times a device with a synthetic
-  person (`figure.js`). The networks live in the gitignored `docs/static/hint-models/`:
-  the three `docs/scripts/hint/convert_*.py` scripts make them. The pose weights are non-commercial, so
-  never commit them; without them `/hint/try/` says so and stops.
+  person (`figure.js`). The networks are in `docs/static/hint-models/`, made by the three
+  `docs/scripts/hint/convert_*.py` scripts. Its `*.bin` files are in **Git LFS**, so the CI
+  `build` job checks out with `lfs: true`; without it the site would serve pointer files.
+  Every deploy uses about 83 MB of the account's LFS bandwidth. The pose weights are for
+  **non-commercial use only** and the MIT licence does not cover the folder: keep its
+  `NOTICE.txt` and licence files beside the models, and keep the page non-commercial.
 - **New pages**: add `docs/src/pages/<name>.astro` using `layouts/Page.astro`
   (or `Base.astro`); the file path is the URL (`about.astro` → `/about/`).
 

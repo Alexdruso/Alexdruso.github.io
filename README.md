@@ -94,4 +94,7 @@ to Pages.
 ## License
 
 This project is licensed under the MIT License — see the [LICENSE](LICENSE) file
-for details.
+for details. It does not cover the model files in `docs/static/hint-models/`, which
+have their own licences and include weights for **non-commercial use only**: see
+[NOTICE.txt](docs/static/hint-models/NOTICE.txt). They are stored in Git LFS, so
+run `git lfs pull` after cloning if you need them.

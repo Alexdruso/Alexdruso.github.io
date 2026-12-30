@@ -61,6 +61,8 @@ jobs:
         with:
           ref: ${{ github.ref }}
           token: ${{ secrets.GITHUB_TOKEN }}
+          # The models in docs/static/hint-models; without this the site would serve pointer files.
+          lfs: true
 
       - name: Set up Node
         uses: actions/setup-node@v7

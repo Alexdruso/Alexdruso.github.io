@@ -82,7 +82,7 @@ async function download(base, parts, progress) {
  */
 export async function loadEyes({ models, wasm, provider = 'webgpu' }, progress = () => {}) {
   const about = await fetch(`${models}pose.json`);
-  if (!about.ok) throw new Error('The networks are not on this site: their licence keeps them out of its public files.');
+  if (!about.ok) throw new Error('The networks could not be loaded from this site.');
   const info = await about.json();
   let arrived = 0;
   const count = (n) => { arrived += n; progress(Math.min(1, arrived / (info.bytes + CUTOUT.bytes))); };
