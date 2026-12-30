@@ -10,14 +10,14 @@ const FULL = { frames: 40, width: 288, height: 512, splats: 24000, steps: 1600, 
 const QUICK = { frames: 6, width: 144, height: 256, splats: 5000, steps: 60, show: [180, 320] };
 
 const STEPS = [
-  ['load', 'Get the two networks (83 MB, once)'],
+  ['load', 'Get the two networks'],
   ['see', 'Find you in the video'],
   ['prepare', 'Build a body to start from'],
   ['learn', 'Learn shape and colour'],
 ];
 
 const HTML = `
-<div class="ht">
+<div class="ht" data-now="start">
   <div class="ht-stage">
     <canvas width="540" height="960" aria-label="The person, in 3D. Drag to turn."></canvas>
     <p class="ht-note" aria-live="polite">The person appears here</p>
@@ -33,7 +33,7 @@ const HTML = `
         <li>Phone held still, even light</li>
       </ul>
       <label class="ht-button ht-main">Film or choose a video<input type="file" accept="video/*"></label>
-      <p class="ht-small">A test version. It downloads 83 MB the first time, so use Wi-Fi, and keep this page in front.</p>
+      <p class="ht-small">A test version. It downloads about 110 MB the first time, so use Wi-Fi, and keep this page in front.</p>
     </section>
     <section data-view="work" hidden>
       <h1>Learning the person</h1>
@@ -73,7 +73,7 @@ const nextFrame = () => new Promise((r) => { requestAnimationFrame(() => r()); s
 /**
  * @param {HTMLElement} root
  * @param {{models:string, wasm?:string, provider?:string}} assets `models`: folder with the
- *   files made by scripts/hint/*.py and cutout.bin (see see.js)
+ *   files made by scripts/hint/*.py
  */
 export function mount(root, assets) {
   root.innerHTML = HTML;
@@ -82,7 +82,10 @@ export function mount(root, assets) {
   const C = quick ? QUICK : FULL;
   const canvas = $('canvas');
   const note = (text) => { $('.ht-note').textContent = text; };
-  const view = (name) => root.querySelectorAll('[data-view]').forEach((s) => { s.hidden = s.dataset.view !== name; });
+  const view = (name) => {
+    $('.ht').dataset.now = name;
+    root.querySelectorAll('[data-view]').forEach((s) => { s.hidden = s.dataset.view !== name; });
+  };
   const report = { version: 1 };
   [canvas.width, canvas.height] = C.show;
 
@@ -138,6 +141,7 @@ export function mount(root, assets) {
       const looks = [];
       eyes.box = null;
       eyes.spent = { cut: 0, pose: 0 };
+      eyes.searches = 0;
       clip = await openVideo(url, C.frames);
       report.clip = { seconds: round(clip.duration), size: [clip.width, clip.height] };
       let seeking = 0, cropped = 0;
@@ -153,7 +157,7 @@ export function mount(root, assets) {
       }
       report.framesUsed = looks.length;
       report.cropped = cropped;
-      if (eyes.onProcessor) report.cutoutOnProcessor = true;
+      report.cutoutCheck = { difference: eyes.cutDifference === null ? 'failed' : round(eyes.cutDifference, 4), onProcessor: eyes.onProcessor, searches: eyes.searches };
       report.msPerFrame = { read: round(seeking / C.frames), cutout: round(eyes.spent.cut / C.frames), pose: round(eyes.spent.pose / C.frames) };
       if (looks.length < Math.min(8, C.frames / 2)) throw new Error('I could not find a person in enough of this video. A clip with one person, head to feet in the picture, works best.');
       step('see', mark('seeSeconds', afterLoad), 'done');

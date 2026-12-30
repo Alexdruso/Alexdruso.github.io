@@ -154,8 +154,7 @@ gitignored.
   left-right symmetry prior), `moves.js`. Two unlinked, `noindex` pages:
   `/hint/try/` runs all of it on a clip, `/hint/bench/` times a device with a synthetic
   person (`figure.js`). The networks live in the gitignored `docs/static/hint-models/`:
-  `docs/scripts/hint/convert_pose_model.py` and `convert_body_model.py` make them, and
-  `see.js` says where `cutout.bin` comes from. The pose weights are non-commercial, so
+  the three `docs/scripts/hint/convert_*.py` scripts make them. The pose weights are non-commercial, so
   never commit them; without them `/hint/try/` says so and stops.
 - **New pages**: add `docs/src/pages/<name>.astro` using `layouts/Page.astro`
   (or `Base.astro`); the file path is the URL (`about.astro` → `/about/`).

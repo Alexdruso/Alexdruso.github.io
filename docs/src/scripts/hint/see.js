@@ -3,7 +3,7 @@
 // MODNet for the cut-out and InstantHMR for the body.
 
 const ORT = 'https://cdn.jsdelivr.net/npm/onnxruntime-web@1.31.1/dist/ort.webgpu.bundle.min.mjs';
-/** MODNet at half precision: onnx/model_fp16.onnx of https://huggingface.co/Xenova/modnet, renamed. */
+/** MODNet at half precision, made by scripts/hint/convert_cutout_model.py. */
 const CUTOUT = { name: 'cutout.bin', bytes: 13e6 };
 const POSE_SIZE = 288;
 const CUT_SIZE = 512;
@@ -174,33 +174,54 @@ export function person(mask, width, height, before) {
 
 class Eyes {
   constructor(ort, pose, cutter, spare) {
-    Object.assign(this, { ort, pose, cutter, spare, onProcessor: false, found: false, spent: { cut: 0, pose: 0 }, box: null });
+    Object.assign(this, { ort, pose, cutter, spare, onProcessor: false, checked: false, searches: 0, cutDifference: null, spent: { cut: 0, pose: 0 }, box: null });
   }
 
   async #cut(canvas, box, width, height) {
     const began = performance.now();
     const input = tensor(this.ort, canvas, box, width, height, [0.5, 0.5, 0.5], [0.5, 0.5, 0.5]);
     const run = async () => (await this.cutter.run({ [this.cutter.inputNames[0]]: input }))[this.cutter.outputNames[0]].data;
-    let mask = null;
-    if (this.cutter) mask = await run().catch((error) => { if (this.onProcessor) throw error; });
-    // Nobody in the very first picture may mean a broken result rather than an empty scene: ask the processor too.
-    if (!this.onProcessor && (!mask || (!this.found && !person(mask, width, height)))) {
-      const other = await this.spare();
-      const first = this.cutter;
-      this.cutter = other;
-      const second = await run();
-      if (!mask || person(second, width, height)) {
-        this.onProcessor = true;
-        first?.release();
-        mask = second;
-      } else {
-        this.cutter = first;
-        other.release();
-      }
-    }
-    this.found = true;
+    if (!this.checked) return this.#check(run);
+    const mask = await run();
     this.spent.cut += performance.now() - began;
     return mask;
+  }
+
+  /**
+   * The first picture goes through the graphics chip and the processor. A driver
+   * that gets the network wrong gives a plausible-looking wrong mask, not an
+   * error, so the two are compared and the processor takes over if they differ.
+   */
+  async #check(run) {
+    this.checked = true;
+    const chip = this.cutter;
+    const mask = chip && await run().then((m) => m.slice()).catch(() => null);
+    this.cutter = await this.spare();
+    const sure = (await run()).slice();
+    this.cutDifference = mask ? sure.reduce((sum, v, i) => sum + Math.abs(v - mask[i]), 0) / sure.length : null;
+    if (mask && this.cutDifference < 0.01) {
+      await this.cutter.release();
+      this.cutter = chip;
+      return mask;
+    }
+    this.onProcessor = true;
+    await chip?.release();
+    return sure;
+  }
+
+  /** The cut-out in a square around a box, `room` times its longer side; in picture pixels. */
+  async #closer(canvas, around, room) {
+    const side = room * Math.max(around[2] - around[0], around[3] - around[1]);
+    const left = (around[0] + around[2] - side) / 2, top = (around[1] + around[3] - side) / 2;
+    const n = CUT_SIZE;
+    const found = person(await this.#cut(canvas, [left, top, side, side], n, n), n, n, [n * 0.15, n * 0.15, n * 0.85, n * 0.85]);
+    if (!found) return null;
+    const [x0, y0, x1, y1] = found.box.map((v) => (v * side) / n);
+    const box = [left + x0, top + y0, left + x1, top + y1];
+    // Cut by the square, not by the edge of the picture.
+    const touching = (x0 <= 2 && left > 0) || (y0 <= 2 && top > 0)
+      || (x1 >= side - 2 && left + side < canvas.width) || (y1 >= side - 2 && top + side < canvas.height);
+    return { mask: found.mask, box, square: [left, top, side], touching };
   }
 
   /**
@@ -210,20 +231,23 @@ class Eyes {
    */
   async look(canvas, size) {
     const { width: W, height: H } = canvas;
-    // First in the whole picture, then closer, where small parts are larger.
-    const k = CUT_SIZE / Math.max(W, H);
-    const w = Math.round((W * k) / 32) * 32, h = Math.round((H * k) / 32) * 32;
-    const scaled = this.box && [this.box[0] * w / W, this.box[1] * h / H, this.box[2] * w / W, this.box[3] * h / H];
-    const far = person(await this.#cut(canvas, [0, 0, W, H], w, h), w, h, scaled);
-    if (!far) return null;
-    const side = 1.2 * Math.max(((far.box[2] - far.box[0]) * W) / w, ((far.box[3] - far.box[1]) * H) / h);
-    const left = ((far.box[0] + far.box[2]) / 2) * (W / w) - side / 2;
-    const top = ((far.box[1] + far.box[3]) / 2) * (H / h) - side / 2;
-    const near = person(await this.#cut(canvas, [left, top, side, side], CUT_SIZE, CUT_SIZE), CUT_SIZE, CUT_SIZE,
-      [CUT_SIZE * 0.08, CUT_SIZE * 0.08, CUT_SIZE * 0.92, CUT_SIZE * 0.92]);
-    if (!near) return null;
+    // Around the previous place first; the whole picture only at the start or when that fails.
+    const before = this.box;
+    let near = before && await this.#closer(canvas, before, 1.4);
+    const tall = (box) => Math.max(box[2] - box[0], box[3] - box[1]);
+    if (!near || near.touching || Math.abs(Math.log(tall(near.box) / tall(before))) > 0.4) {
+      const k = CUT_SIZE / Math.max(W, H);
+      const w = Math.round((W * k) / 32) * 32, h = Math.round((H * k) / 32) * 32;
+      const sx = W / w, sy = H / h;
+      const far = person(await this.#cut(canvas, [0, 0, W, H], w, h), w, h,
+        before && [before[0] / sx, before[1] / sy, before[2] / sx, before[3] / sy]);
+      this.searches++;
+      if (!far) return null;
+      near = await this.#closer(canvas, [far.box[0] * sx, far.box[1] * sy, far.box[2] * sx, far.box[3] * sy], 1.2);
+      if (!near) return null;
+    }
+    const { box, square: [left, top, side] } = near;
     const s = side / CUT_SIZE;
-    const box = [left + near.box[0] * s, top + near.box[1] * s, left + near.box[2] * s, top + near.box[3] * s];
     this.box = box;
 
     const began = performance.now();

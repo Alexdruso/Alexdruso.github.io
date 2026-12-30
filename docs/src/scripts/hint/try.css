@@ -29,4 +29,5 @@
 @media (max-width: 760px) {
   .ht { grid-template-columns: minmax(0, 1fr); gap: 20px; }
   .ht-stage canvas { height: 46vh; }
+  .ht[data-now="start"] .ht-stage, .ht[data-now="stop"] .ht-stage { display: none; }
 }
