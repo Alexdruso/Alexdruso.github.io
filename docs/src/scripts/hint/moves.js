@@ -139,7 +139,7 @@ export class Mover {
   view(bones, yaw, width, height) {
     const focal = 1.9 * height;
     const tall = (this.ground - this.top) * 1.22;
-    const distance = Math.max((focal * tall) / height, (focal * 1.1) / width);
+    const distance = Math.max((focal * tall) / height, (focal * 1.55) / width);
     const out = new Float32Array(bones.length);
     const turn = rotation([0, yaw, 0]);
     const middle = this.ground - tall * 0.47;

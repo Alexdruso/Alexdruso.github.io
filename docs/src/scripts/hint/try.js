@@ -5,9 +5,9 @@ import { assemble, corrected, learn, prepare } from './avatar.js';
 import { loadEyes, openVideo } from './see.js';
 import { MOVES, Mover } from './moves.js';
 
-const FULL = { frames: 40, width: 288, height: 512, splats: 24000, steps: 1600, show: [540, 960] };
+const FULL = { frames: 40, width: 288, height: 512, splats: 24000, steps: 1600, show: [720, 960] };
 // #quick: a tiny run that only checks that every part works.
-const QUICK = { frames: 6, width: 144, height: 256, splats: 5000, steps: 60, show: [180, 320] };
+const QUICK = { frames: 6, width: 144, height: 256, splats: 5000, steps: 60, show: [240, 320] };
 
 const STEPS = [
   ['load', 'Get the two networks'],
@@ -19,7 +19,7 @@ const STEPS = [
 const HTML = `
 <div class="ht" data-now="start">
   <div class="ht-stage">
-    <canvas width="540" height="960" aria-label="The person, in 3D. Drag to turn."></canvas>
+    <canvas width="720" height="960" aria-label="The person, in 3D. Drag to turn."></canvas>
     <p class="ht-note" aria-live="polite">The person appears here</p>
   </div>
   <div class="ht-side">
