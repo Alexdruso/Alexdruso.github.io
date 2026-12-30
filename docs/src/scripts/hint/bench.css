@@ -1,0 +1,28 @@
+/* The /hint/bench/ page. Colours mirror styles/_variables.scss. */
+.hb { --hb-ink: #17191c; --hb-soft: #5a605b; --hb-line: #d9dcd5; --hb-plate: #eef0ec; --hb-blue: #0b4f8a; --hb-on: #fff; --hb-earth: #a5622f; }
+.dark-theme .hb { --hb-ink: #e3e5e1; --hb-soft: #a0a69f; --hb-line: #353b40; --hb-plate: #1b1f23; --hb-blue: #7fb2e5; --hb-on: #14171a; --hb-earth: #d59a6b; }
+.hb { color: var(--hb-ink); }
+.hb h1 { margin: 0 0 0.4em; font-size: clamp(30px, 5vw, 42px); line-height: 1.1; color: inherit; }
+.hb h2 { margin: 28px 0 8px; font-size: 24px; color: inherit; }
+.hb p { margin: 0 0 16px; line-height: 1.55; max-width: 38em; }
+.hb-grid { display: grid; grid-template-columns: minmax(0, 320px) minmax(0, 1fr); gap: 24px 48px; align-items: start; margin-top: 24px; }
+.hb-stage { background: var(--hb-plate); text-align: center; }
+.hb-stage canvas { display: block; margin: 0 auto; width: auto; height: min(56vh, 560px); max-width: 100%; object-fit: contain; }
+.hb .hb-live { margin: 0; padding: 10px 12px; max-width: none; border-top: 1px solid var(--hb-line); }
+.hb-live, .hb-list output, .hb button { font-family: "Source Sans 3", "Helvetica Neue", Helvetica, Arial, sans-serif; font-size: 16px; font-variant-numeric: tabular-nums; }
+.hb-tip { color: var(--hb-soft); }
+.hb-buttons { display: flex; flex-wrap: wrap; gap: 8px; }
+.hb button { min-height: 48px; padding: 8px 20px; border: 1px solid var(--hb-blue); border-radius: 4px; background: none; color: var(--hb-blue); font-weight: 600; cursor: pointer; }
+.hb button.hb-main { background: var(--hb-blue); color: var(--hb-on); }
+.hb button:disabled { opacity: 0.5; cursor: default; }
+.hb-list { list-style: none; margin: 20px 0 0; padding: 0; border-top: 1px solid var(--hb-line); }
+.hb-list li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 20px; padding: 10px 0; border-bottom: 1px solid var(--hb-line); }
+.hb-list output { color: var(--hb-soft); overflow-wrap: anywhere; }
+.hb-list .now output { color: var(--hb-blue); }
+.hb-list .done output { color: var(--hb-ink); }
+.hb-list .bad output { color: var(--hb-earth); }
+.hb textarea { display: block; box-sizing: border-box; width: 100%; margin-top: 12px; padding: 10px; border: 1px solid var(--hb-line); background: var(--hb-plate); color: var(--hb-ink); font: 14px/1.45 ui-monospace, Menlo, Consolas, monospace; }
+@media (max-width: 700px) {
+  .hb-grid { grid-template-columns: minmax(0, 1fr); }
+  .hb-stage canvas { height: 38vh; }
+}

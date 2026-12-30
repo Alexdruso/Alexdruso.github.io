@@ -146,6 +146,12 @@ gitignored.
   design-system and interactivity guide for these notes (see below). The
   `add-study-note` skill (`.claude/skills/add-study-note/`) scaffolds and
   screenshots notes.
+- **HINT (in progress)**: an in-browser video-to-avatar page planned at `/hint/`.
+  `docs/src/scripts/hint/` holds the WebGPU Gaussian-splat trainer (`trainer.js`,
+  hand-derived gradients in `shaders.js`) and a synthetic test person (`figure.js`).
+  `/hint/bench/` times it on a device; it is unlinked and `noindex`. The pose model is
+  built by `docs/scripts/hint/convert_pose_model.py` into the gitignored
+  `docs/static/hint-models/`: its weights are non-commercial, so never commit them.
 - **New pages**: add `docs/src/pages/<name>.astro` using `layouts/Page.astro`
   (or `Base.astro`); the file path is the URL (`about.astro` → `/about/`).
 
