@@ -1,0 +1,14 @@
+---
+// /hint/try/: a clip of one person in, a movable 3D person out. A development
+// page: unlinked, and kept out of search. Needs the files in static/hint-models/.
+import Base from '../../layouts/Base.astro';
+import '../../scripts/hint/try.css';
+---
+<Base title="HINT on your video" excerpt="Turns a short clip of one person into a 3D person you can move, on this device.">
+  <meta slot="head" name="robots" content="noindex" />
+  <div id="hint-try"></div>
+  <script>
+    import { mount } from '../../scripts/hint/try.js';
+    mount(document.getElementById('hint-try')!, { models: '/hint-models/' });
+  </script>
+</Base>

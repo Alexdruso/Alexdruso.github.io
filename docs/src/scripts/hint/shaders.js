@@ -10,8 +10,10 @@
 export const MAX_PER_TILE = 1024;
 /** Fixed-point scale of the accumulated gradients. */
 export const GRAD_SCALE = 262144;
-/** Accumulated values per splat: d/d mean (2), covariance (3), opacity, colour (3). */
-export const GRADS_PER_SPLAT = 9;
+/** Accumulated values per splat: d/d mean (2), covariance (3), opacity, colour (3); then how visible it was. */
+export const GRADS_PER_SPLAT = 10;
+/** Fixed-point scale of the forces and torques on the skeleton. */
+const TWIST_SCALE = 16;
 
 const COMMON = /* wgsl */ `
 struct U {
@@ -21,6 +23,7 @@ struct U {
   zNear: f32, zFar: f32, bg: f32, step: f32,
   lrPos: f32, lrScale: f32, lrRot: f32, lrColor: f32,
   lrOpacity: f32, capacity: u32, minScale: f32, maxScale: f32,
+  lrTurn: f32, lrMove: f32, symmetry: f32, leash: f32,
 };
 struct Splat2D { a: vec4f, b: vec4f, c: vec4f }; // mean, extent | inverse covariance, opacity | rgb, depth
 @group(0) @binding(0) var<uniform> u: U;
@@ -181,10 +184,8 @@ ${TILE_RANGE}
 /**
  * Pass 5: composite each pixel front to back; when training, compare it with the
  * target and walk back through the same list to accumulate gradients.
- * `subgroups` sums a splat's gradient over neighbouring pixels in registers
- * before touching memory; without it the sum goes through workgroup atomics.
  */
-export const raster = ({ train, subgroups }) => /* wgsl */ `${train && subgroups ? 'enable subgroups;' : ''}${COMMON}
+export const raster = ({ train }) => /* wgsl */ `${COMMON}
 @group(0) @binding(1) var<storage, read> splats: array<Splat2D>;
 @group(0) @binding(2) var<storage, read> tileInfo: array<u32>;
 @group(0) @binding(3) var<storage, read> entries: array<u32>;
@@ -195,7 +196,7 @@ ${train ? /* wgsl */ `
 var<workgroup> deepest: atomic<u32>;
 var<workgroup> loss: atomic<i32>;
 var<workgroup> shared_depth: u32;
-${subgroups ? '' : `var<workgroup> acc: array<atomic<i32>, ${64 * GRADS_PER_SPLAT}>;`}
+var<workgroup> acc: array<atomic<i32>, ${64 * GRADS_PER_SPLAT}>;
 fn fixed(x: f32) -> i32 { return i32(round(x * ${GRAD_SCALE}.0)); }` : ''}
 ${TILE_RANGE}
 @compute @workgroup_size(8, 8) fn main(@builtin(workgroup_id) wg: vec3u,
@@ -243,38 +244,6 @@ ${train ? /* wgsl */ `
   }
   let depth = workgroupUniformLoad(&shared_depth);
   var behind = vec4f(vec3f(u.bg), 0.0);
-${subgroups ? /* wgsl */ `
-  for (var k = depth; k > 0u; k--) {
-    let i = entries[base + k - 1u] & 0xffffu;
-    var g0 = vec4f(0); var g1 = vec4f(0); var g2 = 0.0;
-    if (k <= stop) {
-      let b = splats[i].b;
-      let d = at - splats[i].a.xy;
-      let v = vec2f(b.x * d.x + b.y * d.y, b.y * d.x + b.z * d.y);
-      let q = dot(d, v);
-      if (q <= 9.0) {
-        let e = exp(-0.5 * q); let a = b.w * e;
-        let c = vec4f(splats[i].c.rgb, 1.0);
-        through /= 1.0 - a;
-        let ga = dot(g, c - behind) * through;
-        behind = a * c + (1.0 - a) * behind;
-        g0 = vec4f(ga * a * v, 0.5 * ga * a * v.x * v);
-        g1 = vec4f(0.5 * ga * a * v.y * v.y, ga * e, g.rg * through * a);
-        g2 = g.b * through * a;
-      }
-    }
-    let s0 = subgroupAdd(g0); let s1 = subgroupAdd(g1); let s2 = subgroupAdd(g2);
-    if (subgroupElect()) {
-      let o = i * ${GRADS_PER_SPLAT}u;
-      if (any(s0 != vec4f(0)) || any(s1 != vec4f(0)) || s2 != 0.0) {
-        for (var j = 0u; j < 4u; j++) {
-          atomicAdd(&grads[o + j], fixed(s0[j]));
-          atomicAdd(&grads[o + 4u + j], fixed(s1[j]));
-        }
-        atomicAdd(&grads[o + 8u], fixed(s2));
-      }
-    }
-  }` : /* wgsl */ `
   // 64 splats at a time: every pixel adds to the shared sums, then each
   // invocation moves one splat's sums to the global buffer.
   for (var chunk = (depth + 63u) / 64u; chunk > 0u; chunk--) {
@@ -298,6 +267,7 @@ ${subgroups ? /* wgsl */ `
       atomicAdd(&acc[o + 4u], fixed(h * v.y * v.y)); atomicAdd(&acc[o + 5u], fixed(ga * e));
       let gc = g.rgb * through * a;
       atomicAdd(&acc[o + 6u], fixed(gc.r)); atomicAdd(&acc[o + 7u], fixed(gc.g)); atomicAdd(&acc[o + 8u], fixed(gc.b));
+      atomicAdd(&acc[o + 9u], i32(through * a * 1024.0));
     }
     workgroupBarrier();
     if (first + lid < depth) {
@@ -308,70 +278,216 @@ ${subgroups ? /* wgsl */ `
       }
     }
     workgroupBarrier();
-  }`}` : ''}
+  }` : ''}
 }`;
 
-/** Pass 6: chain the 2D gradients back to the 3D parameters and take an Adam step. */
-export const update = /* wgsl */ `${COMMON}
-@group(0) @binding(1) var<storage, read_write> params: array<vec4f>;
-@group(0) @binding(2) var<storage, read> skin: array<vec2u>;
-@group(0) @binding(3) var<storage, read> bones: array<vec4f>;
-@group(0) @binding(4) var<storage, read> grads: array<i32>;
-@group(0) @binding(5) var<storage, read_write> moments: array<vec4f>;
-${GEOMETRY}
-fn adam(at: u32, g: vec4f, lr: vec4f) {
-  let m = 0.9 * moments[at * 2u] + 0.1 * g;
-  let v = 0.99 * moments[at * 2u + 1u] + 0.01 * g * g;
-  moments[at * 2u] = m; moments[at * 2u + 1u] = v;
-  let mh = m / (1.0 - pow(0.9, u.step)); let vh = v / (1.0 - pow(0.99, u.step));
-  params[at] -= lr * mh / (sqrt(vh) + 1e-6);
-}
-@compute @workgroup_size(64) fn main(@builtin(global_invocation_id) id: vec3u) {
-  let i = id.x;
-  if (i >= u.n) { return; }
-  var a: array<f32, ${GRADS_PER_SPLAT}>;
-  var seen = false;
-  for (var j = 0u; j < ${GRADS_PER_SPLAT}u; j++) {
-    let x = grads[i * ${GRADS_PER_SPLAT}u + j];
-    seen = seen || x != 0;
-    a[j] = f32(x) / ${GRAD_SCALE}.0;
-  }
-  if (!seen) { return; }
-  let g = geometry(i);
+// The chain rule from the accumulated 2D gradients to camera space, shared by
+// the splat update and the pose correction.
+const BACKWARD = /* wgsl */ `
+struct Back { center: vec3f, scale: vec3f, r0: vec3f, r1: vec3f, r2: vec3f };
+fn backward(g: Geo, a: array<f32, 6>) -> Back {
+  var b: Back;
   // d/dM of the loss, from d/dcovariance (symmetric): 2 G M.
   let d0 = 2.0 * (a[2] * g.m0 + a[3] * g.m1);
   let d1 = 2.0 * (a[3] * g.m0 + a[4] * g.m1);
-  let gScale = d0 * g.m0 + d1 * g.m1;
+  b.scale = d0 * g.m0 + d1 * g.m1;
   // d/dR = W^T dM S.
   let e0 = d0 * g.s; let e1 = d1 * g.s;
-  let R0 = g.w0.x * e0 + g.w1.x * e1; let R1 = g.w0.y * e0 + g.w1.y * e1; let R2 = g.w0.z * e0 + g.w1.z * e1;
-  let q = g.q;
-  var gq = 2.0 * vec4f(
-    q.y * (R0.y + R1.x) + q.z * (R0.z + R2.x) - 2.0 * q.x * (R1.y + R2.z) + q.w * (R2.y - R1.z),
-    q.x * (R0.y + R1.x) + q.z * (R1.z + R2.y) - 2.0 * q.y * (R0.x + R2.z) + q.w * (R0.z - R2.x),
-    q.x * (R0.z + R2.x) + q.y * (R1.z + R2.y) - 2.0 * q.z * (R0.x + R1.y) + q.w * (R1.x - R0.y),
-    q.x * (R2.y - R1.z) + q.y * (R0.z - R2.x) + q.z * (R1.x - R0.y));
-  gq = (gq - q * dot(q, gq)) / g.qlen;
+  b.r0 = g.w0.x * e0 + g.w1.x * e1; b.r1 = g.w0.y * e0 + g.w1.y * e1; b.r2 = g.w0.z * e0 + g.w1.z * e1;
   // Position: through the projected centre, and through the Jacobian's own dependence on it.
   let iz = 1.0 / g.pc.z; let f = u.focal * iz;
   let t0 = vec3f(dot(e0, g.r0), dot(e0, g.r1), dot(e0, g.r2)); // dM (R S)^T
   let t1 = vec3f(dot(e1, g.r0), dot(e1, g.r1), dot(e1, g.r2));
   let j00 = dot(t0, g.l0); let j02 = dot(t0, g.l2); let j11 = dot(t1, g.l1); let j12 = dot(t1, g.l2);
   let xz = g.pc.xy * iz;
-  let gp = vec3f(
+  b.center = vec3f(
     f.x * a[0] - f.x * iz * j02,
     f.y * a[1] - f.y * iz * j12,
     -f.x * xz.x * a[0] - f.y * xz.y * a[1]
       + iz * (-f.x * j00 + 2.0 * f.x * xz.x * j02 - f.y * j11 + 2.0 * f.y * xz.y * j12));
-  let gPos = gp.x * g.l0 + gp.y * g.l1 + gp.z * g.l2;
-  let o = 1.0 / (1.0 + exp(-params[i * 4u].w));
+  return b;
+}`;
 
-  adam(i * 4u, vec4f(gPos, a[5] * 0.99 * o * (1.0 - o)), vec4f(vec3f(u.lrPos), u.lrOpacity));
-  adam(i * 4u + 1u, vec4f(gScale, 0.0), vec4f(u.lrScale));
-  adam(i * 4u + 2u, gq, vec4f(u.lrRot));
-  adam(i * 4u + 3u, vec4f(a[6], a[7], a[8], 0.0), vec4f(u.lrColor));
-  let s = params[i * 4u + 1u];
-  params[i * 4u + 1u] = clamp(s, vec4f(u.minScale), vec4f(u.maxScale));
+/** Pass 6: add up the pull of every splat on the bones it hangs from, as force and torque. */
+export const twist = /* wgsl */ `${COMMON}
+@group(0) @binding(1) var<storage, read> params: array<vec4f>;
+@group(0) @binding(2) var<storage, read> skin: array<vec2u>;
+@group(0) @binding(3) var<storage, read> bones: array<vec4f>;
+@group(0) @binding(4) var<storage, read> grads: array<i32>;
+@group(0) @binding(5) var<storage, read> pivots: array<vec4f>;
+@group(0) @binding(6) var<storage, read_write> pulls: array<atomic<i32>>;
+${GEOMETRY}
+${BACKWARD}
+@compute @workgroup_size(64) fn main(@builtin(global_invocation_id) id: vec3u) {
+  let i = id.x;
+  if (i >= u.n || u.lrTurn == 0.0) { return; }
+  var a: array<f32, 6>;
+  for (var j = 0u; j < 5u; j++) { a[j] = f32(grads[i * ${GRADS_PER_SPLAT}u + j]) / ${GRAD_SCALE}.0; }
+  if (grads[i * ${GRADS_PER_SPLAT}u + 9u] == 0) { return; }
+  let g = geometry(i);
+  let force = backward(g, a).center;
+  let torque = cross(g.pc - pivots[u.frame * u.bones].xyz, force);
+  let sk = skin[i]; let w = unpack4x8unorm(sk.y);
+  for (var k = 0u; k < 4u; k++) {
+    if (w[k] == 0.0) { continue; }
+    let o = ((sk.x >> (8u * k)) & 255u) * 6u;
+    let f = vec3i(round(w[k] * force * ${TWIST_SCALE}.0)); let t = vec3i(round(w[k] * torque * ${TWIST_SCALE}.0));
+    for (var c = 0u; c < 3u; c++) { atomicAdd(&pulls[o + c], f[c]); atomicAdd(&pulls[o + 3u + c], t[c]); }
+  }
+}`;
+
+/** Pass 7: take an Adam step on the splats, then apply the priors. */
+export const update = /* wgsl */ `${COMMON}
+@group(0) @binding(1) var<storage, read_write> params: array<vec4f>;
+@group(0) @binding(2) var<storage, read> skin: array<vec2u>;
+@group(0) @binding(3) var<storage, read> bones: array<vec4f>;
+@group(0) @binding(4) var<storage, read> grads: array<i32>;
+@group(0) @binding(5) var<storage, read_write> moments: array<vec4f>;
+@group(0) @binding(6) var<storage, read_write> anchors: array<vec4f>; // where the splat started, how much it was seen
+${GEOMETRY}
+${BACKWARD}
+fn adam(at: u32, g: vec4f, lr: vec4f, trust: f32) {
+  let m = 0.9 * moments[at * 2u] + 0.1 * g;
+  let v = 0.99 * moments[at * 2u + 1u] + 0.01 * g * g;
+  moments[at * 2u] = m; moments[at * 2u + 1u] = v;
+  let mh = m / (1.0 - pow(0.9, u.step)); let vh = v / (1.0 - pow(0.99, u.step));
+  params[at] -= trust * lr * mh / (sqrt(vh) + 1e-6);
+}
+/**
+ * How much this picture may teach a splat: nothing if it faces away. Such splats
+ * are only seen as a glimmer through the ones in front, and would learn noise.
+ */
+fn trust(g: Geo) -> f32 {
+  let n = vec3f(g.r0.z, g.r1.z, g.r2.z);
+  let c = vec3f(dot(g.l0, n), dot(g.l1, n), dot(g.l2, n));
+  return clamp(0.5 - 4.0 * dot(c, g.pc) / (length(c) * length(g.pc)), 0.0, 1.0);
+}
+fn learn(i: u32) -> f32 {
+  var a: array<f32, 6>;
+  for (var j = 0u; j < 6u; j++) { a[j] = f32(grads[i * ${GRADS_PER_SPLAT}u + j]) / ${GRAD_SCALE}.0; }
+  let c = vec3f(f32(grads[i * ${GRADS_PER_SPLAT}u + 6u]), f32(grads[i * ${GRADS_PER_SPLAT}u + 7u]), f32(grads[i * ${GRADS_PER_SPLAT}u + 8u])) / ${GRAD_SCALE}.0;
+  let g = geometry(i);
+  let sure = trust(g);
+  let b = backward(g, a);
+  let q = g.q; let R0 = b.r0; let R1 = b.r1; let R2 = b.r2;
+  var gq = 2.0 * vec4f(
+    q.y * (R0.y + R1.x) + q.z * (R0.z + R2.x) - 2.0 * q.x * (R1.y + R2.z) + q.w * (R2.y - R1.z),
+    q.x * (R0.y + R1.x) + q.z * (R1.z + R2.y) - 2.0 * q.y * (R0.x + R2.z) + q.w * (R0.z - R2.x),
+    q.x * (R0.z + R2.x) + q.y * (R1.z + R2.y) - 2.0 * q.z * (R0.x + R1.y) + q.w * (R1.x - R0.y),
+    q.x * (R2.y - R1.z) + q.y * (R0.z - R2.x) + q.z * (R1.x - R0.y));
+  gq = (gq - q * dot(q, gq)) / g.qlen;
+  let gPos = b.center.x * g.l0 + b.center.y * g.l1 + b.center.z * g.l2;
+  let o = 1.0 / (1.0 + exp(-params[i * 4u].w));
+  adam(i * 4u, vec4f(gPos, a[5] * 0.99 * o * (1.0 - o)), vec4f(vec3f(u.lrPos), u.lrOpacity), sure);
+  adam(i * 4u + 1u, vec4f(b.scale, 0.0), vec4f(u.lrScale), sure);
+  adam(i * 4u + 2u, gq, vec4f(u.lrRot), sure);
+  adam(i * 4u + 3u, vec4f(c, 0.0), vec4f(u.lrColor), sure);
+  params[i * 4u + 1u] = clamp(params[i * 4u + 1u], vec4f(u.minScale), vec4f(u.maxScale));
+  return sure;
+}
+@compute @workgroup_size(64) fn main(@builtin(global_invocation_id) id: vec3u) {
+  let i = id.x;
+  if (i >= u.n) { return; }
+  let seen = grads[i * ${GRADS_PER_SPLAT}u + 9u];
+  if (seen != 0) {
+    anchors[i].w += learn(i) * f32(seen) / 1024.0;
+  }
+  if (u.leash > 0.0) {
+    // Stay near the body: drift back slowly, and never further than the leash.
+    var away = 0.998 * (params[i * 4u].xyz - anchors[i].xyz);
+    away *= min(1.0, u.leash / max(length(away), 1e-6));
+    params[i * 4u] = vec4f(anchors[i].xyz + away, params[i * 4u].w);
+  }
+  if (u.symmetry > 0.0) {
+    // Splats come in left-right pairs. The one that was hardly seen follows its
+    // twin; where both sides were seen, each keeps what the video showed.
+    let j = i ^ 1u;
+    let trust = anchors[j].w / (anchors[i].w + anchors[j].w + 1.0);
+    let pull = u.symmetry * clamp((trust - 0.75) * 5.0, 0.0, 1.0);
+    if (j < u.n && pull > 0.0) {
+      let away = (params[j * 4u].xyz - anchors[j].xyz) * vec3f(-1.0, 1.0, 1.0);
+      params[i * 4u] = mix(params[i * 4u], vec4f(anchors[i].xyz + away, params[j * 4u].w), pull);
+      params[i * 4u + 1u] = mix(params[i * 4u + 1u], params[j * 4u + 1u], pull);
+      var q = params[j * 4u + 2u] * vec4f(1.0, -1.0, -1.0, 1.0);
+      q *= sign(dot(q, params[i * 4u + 2u]) + 1e-9);
+      params[i * 4u + 2u] = mix(params[i * 4u + 2u], q, pull);
+      params[i * 4u + 3u] = mix(params[i * 4u + 3u], params[j * 4u + 3u], pull);
+    }
+  }
+}`;
+
+/**
+ * Pass 8: turn the joints of this frame a little, so that the learned surface
+ * fits the picture better. A turn at a joint carries everything below it, so
+ * forces are summed up the tree and motions passed down it.
+ * pivots: joint position, and 1 if the joint may turn. drift: Adam moments and
+ * the total turn so far, which is pulled back towards the original pose.
+ */
+export const articulate = /* wgsl */ `${COMMON}
+@group(0) @binding(1) var<storage, read_write> bones: array<vec4f>;
+@group(0) @binding(2) var<storage, read_write> pivots: array<vec4f>;
+@group(0) @binding(3) var<storage, read_write> pulls: array<i32>;
+@group(0) @binding(4) var<storage, read_write> drift: array<vec4f>;
+@group(0) @binding(5) var<storage, read> parents: array<u32>;
+struct Rigid { r0: vec3f, r1: vec3f, r2: vec3f, t: vec3f };
+var<private> force: array<vec3f, 128>;
+var<private> torque: array<vec3f, 128>;
+var<private> motion: array<Rigid, 128>;
+fn turn(m: Rigid, v: vec3f) -> vec3f { return vec3f(dot(m.r0, v), dot(m.r1, v), dot(m.r2, v)); }
+fn adam(at: u32, g: vec3f, lr: f32) -> vec3f {
+  let count = drift[at].w + 1.0;
+  let m = 0.8 * drift[at].xyz + 0.2 * g;
+  let v = 0.95 * drift[at + 1u].xyz + 0.05 * g * g;
+  var step = -lr * (m / (1.0 - pow(0.8, count))) / (sqrt(v / (1.0 - pow(0.95, count))) + 1e-3);
+  step -= 0.03 * drift[at + 2u].xyz;
+  drift[at] = vec4f(m, count); drift[at + 1u] = vec4f(v, 0.0);
+  drift[at + 2u] += vec4f(step, 0.0);
+  return step;
+}
+@compute @workgroup_size(1) fn main() {
+  if (u.lrTurn == 0.0) { return; }
+  let n = u.bones; let first = u.frame * n;
+  for (var j = 0u; j < n; j++) {
+    for (var c = 0u; c < 3u; c++) {
+      force[j][c] = f32(pulls[j * 6u + c]) / ${TWIST_SCALE}.0;
+      torque[j][c] = f32(pulls[j * 6u + 3u + c]) / ${TWIST_SCALE}.0;
+      pulls[j * 6u + c] = 0; pulls[j * 6u + 3u + c] = 0;
+    }
+  }
+  for (var j = n - 1u; j > 0u; j--) { force[parents[j]] += force[j]; torque[parents[j]] += torque[j]; }
+  let root = pivots[first].xyz;
+  let slide = adam((u.frame * (n + 1u) + n) * 3u, force[0], u.lrMove);
+  for (var j = 0u; j < n; j++) {
+    let p = pivots[first + j];
+    var m: Rigid;
+    m.r0 = vec3f(1, 0, 0); m.r1 = vec3f(0, 1, 0); m.r2 = vec3f(0, 0, 1); m.t = vec3f(0);
+    if (p.w > 0.0) {
+      let w = adam((u.frame * (n + 1u) + j) * 3u, torque[j] - cross(p.xyz - root, force[j]), u.lrTurn);
+      let angle = length(w);
+      if (angle > 1e-7) {
+        let k = w / angle; let s = sin(angle); let c = 1.0 - cos(angle);
+        m.r0 = vec3f(1.0 - c * (k.y * k.y + k.z * k.z), c * k.x * k.y - s * k.z, c * k.x * k.z + s * k.y);
+        m.r1 = vec3f(c * k.x * k.y + s * k.z, 1.0 - c * (k.x * k.x + k.z * k.z), c * k.y * k.z - s * k.x);
+        m.r2 = vec3f(c * k.x * k.z - s * k.y, c * k.y * k.z + s * k.x, 1.0 - c * (k.x * k.x + k.y * k.y));
+        m.t = p.xyz - turn(m, p.xyz);
+      }
+    }
+    if (j == 0u) { m.t += slide; } else {
+      let up = motion[parents[j]];
+      m.t = turn(up, m.t) + up.t;
+      let a = m.r0; let b = m.r1; let c = m.r2;
+      m.r0 = up.r0.x * a + up.r0.y * b + up.r0.z * c;
+      m.r1 = up.r1.x * a + up.r1.y * b + up.r1.z * c;
+      m.r2 = up.r2.x * a + up.r2.y * b + up.r2.z * c;
+    }
+    motion[j] = m;
+    pivots[first + j] = vec4f(turn(m, p.xyz) + m.t, p.w);
+    let o = (first + j) * 3u;
+    let b0 = bones[o]; let b1 = bones[o + 1u]; let b2 = bones[o + 2u];
+    bones[o] = m.r0.x * b0 + m.r0.y * b1 + m.r0.z * b2 + vec4f(0, 0, 0, m.t.x);
+    bones[o + 1u] = m.r1.x * b0 + m.r1.y * b1 + m.r1.z * b2 + vec4f(0, 0, 0, m.t.y);
+    bones[o + 2u] = m.r2.x * b0 + m.r2.y * b1 + m.r2.z * b2 + vec4f(0, 0, 0, m.t.z);
+  }
 }`;
 
 /** Draws the packed image buffer to a canvas, over the page. */

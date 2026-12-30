@@ -1,7 +1,7 @@
 // A small WebGPU trainer for animatable Gaussian splats.
 //
 // A step is: skin + project -> bin into 8x8 tiles -> sort each tile -> render,
-// compare and back-propagate per tile -> Adam. Everything stays on the GPU;
+// compare and back-propagate per tile -> correct the pose -> Adam. Everything stays on the GPU;
 // several steps are encoded into one submission.
 import * as S from './shaders.js';
 
@@ -13,7 +13,7 @@ export async function createDevice() {
   if (!globalThis.navigator?.gpu) throw new Error('This browser does not offer WebGPU.');
   const adapter = await navigator.gpu.requestAdapter({ powerPreference: 'high-performance' });
   if (!adapter) throw new Error('WebGPU is present, but no GPU adapter was returned.');
-  const want = ['timestamp-query', 'subgroups', 'shader-f16'].filter((f) => adapter.features.has(f));
+  const want = ['timestamp-query', 'shader-f16'].filter((f) => adapter.features.has(f));
   const L = adapter.limits;
   const device = await adapter.requestDevice({
     requiredFeatures: want,
@@ -29,16 +29,18 @@ export class SplatTrainer {
   /**
    * @param {GPUDevice} device
    * @param {{count:number, bones:number, frames:number, maxWidth:number, maxHeight:number,
-   *   targetPixels?:number, subgroups?:boolean, entriesPerSplat?:number}} o
+   *   targetPixels?:number, entriesPerSplat?:number, parents?:ArrayLike<number>}} o
+   *   `parents` (index of each bone's parent, parents first) turns on pose correction.
    */
   constructor(device, o) {
     if (o.count > 65536) throw new Error('At most 65,536 splats: list entries use 16-bit indices.');
     this.device = device;
-    this.o = { targetPixels: 0, subgroups: false, entriesPerSplat: 32, ...o };
+    this.o = { targetPixels: 0, entriesPerSplat: 32, ...o };
     this.step = 0;
     this.u = {
       bg: 0, zNear: 1, zFar: 6, frame: 0, targetOffset: 0,
       lrPos: 0, lrScale: 0, lrRot: 0, lrColor: 0, lrOpacity: 0,
+      lrTurn: 0, lrMove: 0, symmetry: 0, leash: 0,
       minScale: Math.log(0.0015), maxScale: Math.log(0.05),
       width: o.maxWidth, height: o.maxHeight, fx: 1, fy: 1, cx: 0, cy: 0,
     };
@@ -61,7 +63,15 @@ export class SplatTrainer {
       image: buf(o.maxWidth * o.maxHeight * 4),
       targets: buf(this.o.targetPixels * 4),
       grads: buf((o.count * S.GRADS_PER_SPLAT + 1) * 4),
+      anchors: buf(o.count * 16),
+      ...(o.parents && {
+        parents: buf(o.bones * 4),
+        pivots: buf(o.frames * o.bones * 16),
+        pulls: buf(o.bones * 24),
+        drift: buf(o.frames * (o.bones + 1) * 48),
+      }),
     };
+    if (o.parents) device.queue.writeBuffer(this.b.parents, 0, Uint32Array.from(o.parents, (p) => (p === 255 ? 0 : p)));
   }
 
   /** Compiles the pipelines; separate from the constructor because it is slow on phones. */
@@ -71,7 +81,7 @@ export class SplatTrainer {
       const module = this.device.createShaderModule({ label: name, code });
       const layout = this.device.createBindGroupLayout({
         entries: [
-          { binding: 0, visibility: GPUShaderStage.COMPUTE, buffer: { type: 'uniform', hasDynamicOffset: true, minBindingSize: 96 } },
+          { binding: 0, visibility: GPUShaderStage.COMPUTE, buffer: { type: 'uniform', hasDynamicOffset: true, minBindingSize: 112 } },
           ...buffers.map(([, mode], i) => ({
             binding: i + 1, visibility: GPUShaderStage.COMPUTE,
             buffer: { type: mode === 'r' ? 'read-only-storage' : 'storage' },
@@ -86,7 +96,7 @@ export class SplatTrainer {
       const group = this.device.createBindGroup({
         layout,
         entries: [
-          { binding: 0, resource: { buffer: b.uniforms, size: 96 } },
+          { binding: 0, resource: { buffer: b.uniforms, size: 112 } },
           ...buffers.map(([buffer], i) => ({ binding: i + 1, resource: { buffer } })),
         ],
       });
@@ -94,21 +104,28 @@ export class SplatTrainer {
     };
     const shared = [[b.splats, 'r'], [b.tileInfo, 'r'], [b.entries, 'r'], [b.image, 'w']];
     const train = this.o.targetPixels > 0;
-    [this.project, this.prefix, this.fill, this.sort, this.render, this.train, this.update] = await Promise.all([
+    const joints = train && this.o.parents;
+    [this.project, this.prefix, this.fill, this.sort, this.render, this.train, this.update, this.twist, this.articulate] = await Promise.all([
       make('project', S.project, [[b.params, 'r'], [b.skin, 'r'], [b.bones, 'r'], [b.splats, 'w'], [b.counts, 'w']]),
       make('prefix', S.prefix, [[b.counts, 'w'], [b.tileInfo, 'w'], [b.indirect, 'w']]),
       make('fill', S.fill, [[b.splats, 'r'], [b.counts, 'w'], [b.tileInfo, 'r'], [b.entries, 'w']]),
       make('sort', S.sort, [[b.tileInfo, 'r'], [b.entries, 'w']]),
       make('render', S.raster({ train: false }), shared),
-      train && make('train', S.raster({ train: true, subgroups: this.o.subgroups }), [...shared, [b.targets, 'r'], [b.grads, 'w']]),
-      train && make('update', S.update, [[b.params, 'w'], [b.skin, 'r'], [b.bones, 'r'], [b.grads, 'r'], [b.moments, 'w']]),
+      train && make('train', S.raster({ train: true }), [...shared, [b.targets, 'r'], [b.grads, 'w']]),
+      train && make('update', S.update, [[b.params, 'w'], [b.skin, 'r'], [b.bones, 'r'], [b.grads, 'r'], [b.moments, 'w'], [b.anchors, 'w']]),
+      joints && make('twist', S.twist, [[b.params, 'r'], [b.skin, 'r'], [b.bones, 'r'], [b.grads, 'r'], [b.pivots, 'r'], [b.pulls, 'w']]),
+      joints && make('articulate', S.articulate, [[b.bones, 'w'], [b.pivots, 'w'], [b.pulls, 'w'], [b.drift, 'w'], [b.parents, 'r']]),
     ]);
+    this.passes = ['project', 'prefix', 'fill', 'sort', 'train', ...(joints ? ['twist', 'update', 'articulate'] : ['update'])];
     return this;
   }
 
   setSplats({ params, skin }) {
     this.device.queue.writeBuffer(this.b.params, 0, params);
     this.device.queue.writeBuffer(this.b.skin, 0, skin);
+    const anchors = new Float32Array(this.o.count * 4);
+    for (let i = 0; i < this.o.count; i++) anchors.set(params.subarray(i * 16, i * 16 + 3), i * 4);
+    this.device.queue.writeBuffer(this.b.anchors, 0, anchors);
     const e = this.device.createCommandEncoder();
     e.clearBuffer(this.b.moments);
     this.device.queue.submit([e.finish()]);
@@ -119,12 +136,17 @@ export class SplatTrainer {
     this.device.queue.writeBuffer(this.b.bones, frame * this.o.bones * 48, data);
   }
 
+  /** Joint positions (x, y, z, 1 if it may turn) that go with the bones of one frame. */
+  setPivots(data, frame) {
+    this.device.queue.writeBuffer(this.b.pivots, frame * this.o.bones * 16, data);
+  }
+
   setTarget(pixels, offset) {
     this.device.queue.writeBuffer(this.b.targets, offset * 4, pixels);
   }
 
   #uniforms(slot, v) {
-    const data = new ArrayBuffer(96);
+    const data = new ArrayBuffer(112);
     const f = new Float32Array(data);
     const i = new Uint32Array(data);
     f.set([v.fx, v.fy, v.cx, v.cy]);
@@ -132,7 +154,7 @@ export class SplatTrainer {
       this.o.count, v.frame, this.o.bones, v.targetOffset], 4);
     f.set([v.zNear, v.zFar, v.bg, this.step, v.lrPos, v.lrScale, v.lrRot, v.lrColor, v.lrOpacity], 12);
     i[21] = this.capacity;
-    f.set([v.minScale, v.maxScale], 22);
+    f.set([v.minScale, v.maxScale, v.lrTurn, v.lrMove, v.symmetry, v.leash], 22);
     this.device.queue.writeBuffer(this.b.uniforms, slot * UNIFORM_STRIDE, data);
   }
 
@@ -148,7 +170,7 @@ export class SplatTrainer {
       const k = this[name];
       pass.setPipeline(k.pipeline);
       pass.setBindGroup(0, k.group, [slot * UNIFORM_STRIDE]);
-      if (name === 'prefix') pass.dispatchWorkgroups(1);
+      if (name === 'prefix' || name === 'articulate') pass.dispatchWorkgroups(1);
       else if (name === 'sort' || name === 'render' || name === 'train') pass.dispatchWorkgroupsIndirect(this.b.indirect, 0);
       else pass.dispatchWorkgroups(groups);
     }
@@ -166,7 +188,7 @@ export class SplatTrainer {
       this.#uniforms(slot, { ...this.u, ...view });
       e.clearBuffer(this.b.counts);
       e.clearBuffer(this.b.grads);
-      this.#encode(e, slot, ['project', 'prefix', 'fill', 'sort', 'train', 'update'], profiler);
+      this.#encode(e, slot, this.passes, profiler);
     });
     profiler?.resolve(e);
     this.device.queue.submit([e.finish()]);
@@ -199,7 +221,7 @@ export class SplatTrainer {
     const module = this.device.createShaderModule({ code: S.blit });
     const layout = this.device.createBindGroupLayout({
       entries: [
-        { binding: 0, visibility: GPUShaderStage.FRAGMENT, buffer: { type: 'uniform', minBindingSize: 96 } },
+        { binding: 0, visibility: GPUShaderStage.FRAGMENT, buffer: { type: 'uniform', minBindingSize: 112 } },
         { binding: 1, visibility: GPUShaderStage.FRAGMENT, buffer: { type: 'read-only-storage' } },
       ],
     });
@@ -211,7 +233,7 @@ export class SplatTrainer {
     const group = this.device.createBindGroup({
       layout,
       entries: [
-        { binding: 0, resource: { buffer: this.b.uniforms, size: 96 } },
+        { binding: 0, resource: { buffer: this.b.uniforms, size: 112 } },
         { binding: 1, resource: { buffer: this.b.image } },
       ],
     });

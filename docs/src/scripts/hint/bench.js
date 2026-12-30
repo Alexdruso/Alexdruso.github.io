@@ -73,7 +73,7 @@ export function mount(root, assets = {}) {
     li.className = state;
     li.querySelector('output').textContent = text;
   };
-  const report = { version: 1 };
+  const report = { version: 2 };
   const publish = () => { $('textarea').value = JSON.stringify(report, null, 1); };
   let kit = null;
 
@@ -105,7 +105,7 @@ export function mount(root, assets = {}) {
     report.screen = [screen.width, screen.height, devicePixelRatio];
     kit = { C, device };
     const has = (f) => (device.features.has(f) ? 'yes' : 'no');
-    return `${[i.vendor, i.architecture].filter(Boolean).join(' ') || 'WebGPU'}; half precision ${has('shader-f16')}, subgroups ${has('subgroups')}`;
+    return `${[i.vendor, i.architecture].filter(Boolean).join(' ') || 'WebGPU'}; half precision ${has('shader-f16')}`;
   }
 
   async function setup() {
@@ -119,17 +119,16 @@ export function mount(root, assets = {}) {
     Object.assign(truth.u, camera);
     truth.setSplats(makeSplats(C.truthSplats, { seed: 11 }));
 
-    const make = async (subgroups) => {
+    const make = async () => {
       const t = await new SplatTrainer(device, {
         count: C.splats, bones: BONES, frames: C.views + 1, maxWidth: C.width, maxHeight: C.height,
-        targetPixels: C.views * pixels * 1.25, subgroups,
+        targetPixels: C.views * pixels * 1.25,
       }).init();
       Object.assign(t.u, camera);
       return t;
     };
     const compile = now();
-    const trainers = { atomics: await make(false) };
-    if (device.features.has('subgroups')) trainers.subgroups = await make(true);
+    const trainer = await make();
     report.compileMs = round(now() - compile);
 
     // Full-size pictures first in the target buffer, half-size ones after them.
@@ -140,18 +139,16 @@ export function mount(root, assets = {}) {
     for (let v = 0; v <= C.views; v++) {
       const bones = v < C.views ? pose({ yaw: (v / C.views) * 2 * Math.PI, sway: v * 0.9 }) : pose({ yaw: 0.7, walk: 1 });
       truth.setBones(bones);
-      for (const t of Object.values(trainers)) t.setBones(bones, v);
+      trainer.setBones(bones, v);
       const picture = await truth.pixels();
       if (v === C.views) { held = picture; break; }
       const small = await truth.pixels(half);
-      for (const t of Object.values(trainers)) {
-        t.setTarget(picture, v * pixels);
-        t.setTarget(small, C.views * pixels + (v * pixels) / 4);
-      }
+      trainer.setTarget(picture, v * pixels);
+      trainer.setTarget(small, C.views * pixels + (v * pixels) / 4);
       if (v % 4 === 0) { preview(); live(`Filming the test person, ${v + 1} of ${C.views}`); await nextFrame(); }
     }
     truth.destroy();
-    Object.assign(kit, { camera, half, pixels, trainers, held });
+    Object.assign(kit, { camera, half, pixels, trainer, held });
     report.setupMs = round(now() - began);
     return `${round(report.setupMs / 1000)} s (${round(report.compileMs / 1000)} s of it compiling)`;
   }
@@ -185,36 +182,27 @@ export function mount(root, assets = {}) {
   }
 
   async function speed() {
-    const { C, device, trainers } = kit;
+    const { C, device, trainer: t } = kit;
     report.msPerStep = {};
-    for (const [name, t] of Object.entries(trainers)) {
-      t.setSplats(makeSplats(C.splats, { template: true }));
-      for (const coarse of [true, false]) {
-        let n = 0, spent = 0, steps = 0, batches = 0;
-        const limit = now() + 6000;
-        await pump(t, {
-          until: () => batches >= 14 || now() > limit,
-          stepView: () => view(n++, coarse, 0),
-          after: (b, ms) => { if (++batches > 6 || now() > limit - 2000) { spent += ms; steps += b; } },
-        });
-        report.msPerStep[`${name}${coarse ? 'Half' : 'Full'}`] = round(spent / Math.max(1, steps), 2);
-      }
-      live(`${name}: ${report.msPerStep[`${name}Full`]} ms per step`);
-      report.load = { ...report.load, [name]: await t.stats() };
+    t.setSplats(makeSplats(C.splats, { template: true }));
+    for (const size of ['half', 'full']) {
+      let n = 0, spent = 0, steps = 0, batches = 0;
+      const limit = now() + 6000;
+      await pump(t, {
+        until: () => batches >= 14 || now() > limit,
+        stepView: () => view(n++, size === 'half', 0),
+        after: (b, ms) => { if (++batches > 6 || now() > limit - 2000) { spent += ms; steps += b; } },
+      });
+      report.msPerStep[size] = round(spent / Math.max(1, steps), 2);
     }
-    const m = report.msPerStep;
-    kit.best = m.subgroupsFull < m.atomicsFull ? 'subgroups' : 'atomics';
-    report.fastest = kit.best;
-    const t = trainers[kit.best];
-    for (const [name, other] of Object.entries(trainers)) if (name !== kit.best) other.destroy();
-    kit.trainer = t;
+    report.load = await t.stats();
     if (device.features.has('timestamp-query')) {
       const profiler = new Profiler(device, 8 * 6);
       t.trainSteps(Array.from({ length: 8 }, (_, k) => view(k, false, 0)), profiler);
       const passes = await profiler.result(t);
       report.msPerPass = Object.fromEntries(Object.entries(passes).map(([k, v]) => [k, round(v, 3)]));
     }
-    return `${m[`${kit.best}Full`]} ms per step (${kit.best})`;
+    return `${report.msPerStep.full} ms per step`;
   }
 
   /** Quality on a walking pose that is not in the training pictures. */
@@ -385,7 +373,7 @@ export function mount(root, assets = {}) {
     if (!kit) { live('This browser cannot run the test'); $('.hb-result').hidden = false; return; }
     // Each test needs the one before it, except the pose model.
     for (const [id, work, ready] of [
-      ['setup', setup, () => true], ['speed', speed, () => kit.trainers],
+      ['setup', setup, () => true], ['speed', speed, () => kit.trainer],
       ['fit', fit, () => kit.trainer], ['play', play, () => report.fit], ['pose', bodyPose, () => true],
     ]) {
       if (ready()) await attempt(id, work);
