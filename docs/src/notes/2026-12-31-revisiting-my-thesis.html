@@ -1,0 +1,433 @@
+---
+title: "Revisiting My Thesis: From a Slow NeRF to 26 Seconds on a Phone"
+date: 2026-12-31
+categories: [Computer Vision, Interactive]
+excerpt: "An animatable avatar is a 3D model of one person, learned from a short video, that can be put in new poses. My thesis learned one with a neural radiance field, and every training run took forever. This note rebuilds it with Gaussian splats and WebGPU until it trains on a phone, inside a static web page, and shows which ideas made the difference."
+---
+
+<div class="study-note">
+
+<style>
+/* Note-specific layout only: colors come from tokens, shared components from study-note.css. */
+.rt-row { display: flex; align-items: center; gap: 0.6rem 0.9rem; flex-wrap: wrap; margin: 0.75rem 0; font-size: 0.9rem; }
+.rt-row input[type="range"] { flex: 1; min-width: 140px; }
+.rt-out { font-family: var(--sn-mono); font-variant-numeric: tabular-nums; color: var(--sn-accent); }
+.rt-strip { display: block; width: 100%; height: 56px; border: 1px solid var(--sn-border); border-radius: var(--sn-radius-sm); }
+.rt-ends { display: flex; justify-content: space-between; font-size: 0.78rem; color: var(--sn-muted); margin-top: 0.25rem; }
+.rt-figs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0.75rem; margin: 0.75rem 0; }
+.rt-figs figure { margin: 0; text-align: center; }
+.rt-figs canvas { display: block; width: 100%; height: auto; border: 1px solid var(--sn-border); border-radius: var(--sn-radius-sm); }
+.rt-figs figcaption { font-size: 0.8rem; color: var(--sn-muted); margin-top: 0.35rem; }
+.rt-stats { display: flex; gap: 0.75rem 1.6rem; flex-wrap: wrap; justify-content: center; margin: 0.75rem 0 0.25rem; }
+.rt-stats .se-stat { text-align: center; }
+.rt-stats .val { font-size: 1.25rem; }
+.rt-stats .lab { font-size: 0.78rem; color: var(--sn-muted); }
+.rt-table { overflow-x: auto; margin: 0.75rem 0; }
+.rt-table table { width: 100%; border-collapse: collapse; font-size: 0.88rem; margin: 0; }
+.rt-table th, .rt-table td { padding: 0.45rem 0.65rem; border: 1px solid var(--sn-border); text-align: left; vertical-align: top; }
+.rt-table th { background: var(--sn-panel-inset); font-weight: 600; }
+.rt-table td.num { font-family: var(--sn-mono); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.rt-bar { display: flex; height: 2.2rem; border-radius: var(--sn-radius-sm); overflow: hidden; border: 1px solid var(--sn-accent-line); }
+.rt-bar span { display: block; border-right: 1px solid var(--sn-panel); background: var(--sn-accent-soft); }
+.rt-bar span:last-child { border-right: 0; background: var(--sn-accent); }
+.rt-small { font-size: 0.82rem; color: var(--sn-muted); }
+</style>
+
+<p>
+  An <strong>animatable avatar</strong> is a 3D model of one particular person, learned from an ordinary video, that can then be put in poses the video never showed. My master's thesis, published as <a href="https://arxiv.org/abs/2405.19712">HINT</a>, asked how to learn a complete one when the camera saw the person from only a few sides. It worked, but training the model took forever. This note asks what it takes to do the same job in seconds, on a phone, without sending the video anywhere.
+</p>
+
+<div class="se-note">
+  <strong>In one sentence:</strong> keep the thesis's idea that a body is roughly the same on its left and right, replace the neural network that stored the person with a cloud of small soft blobs, and write the training by hand for the GPU that is already in the visitor's pocket.
+</div>
+
+<p>
+  The result is the <a href="/hint/">HINT page</a> on this site: pick a video of someone turning around once, and it becomes a person you can turn and move. On my phone, an Oppo Find X9 Pro, a ten-second clip took <strong>26 seconds</strong>, of which training was four.
+</p>
+
+<!-- ==================== LOOP ==================== -->
+<div class="se-section">
+  <h3>The real cost was the feedback loop</h3>
+  <p style="margin-top:0">
+    The thesis stored the person in a neural radiance field (NeRF), and the published model trained for 300,000 steps, for each person, on a workstation GPU. Slow training is annoying in itself, but the larger damage is to the research. Every question, such as whether a loss should be weaker or whether a bug is really fixed, costs a full run. Change one thing, start it, wait, look at the pictures, and only then find out that it was the wrong thing to change.
+  </p>
+  <p>
+    That was the reason to go back to it with the techniques that have appeared since. The strip below is one day of runs, one after the other. Drag the time per run.
+  </p>
+  <div class="rt-row">
+    <label for="rt-time">Time per run</label>
+    <input type="range" class="se-slider" id="rt-time" min="0" max="1" step="0.001">
+    <span class="rt-out" id="rt-time-out"></span>
+  </div>
+  <div class="rt-row">
+    <button class="se-btn sec" data-run="36000">10 hours</button>
+    <button class="se-btn sec" data-run="26.4">HINT page: 26 seconds</button>
+  </div>
+  <canvas class="rt-strip" id="rt-strip" role="img" aria-label="A day divided into training runs"></canvas>
+  <div class="rt-ends"><span>00:00</span><span id="rt-count" class="rt-out"></span><span>24:00</span></div>
+  <p class="rt-small">
+    Ten hours is not a measurement of HINT, whose paper gives no training time. It is what the <a href="https://arxiv.org/abs/2312.02973">GauHuman</a> authors report for comparable NeRF-based human models.
+  </p>
+</div>
+
+<!-- ==================== WHY SLOW ==================== -->
+<div class="se-section">
+  <h3>Why a radiance field is slow to train</h3>
+  <p style="margin-top:0">
+    A NeRF is a function, stored in the weights of a neural network, that returns a colour and a density for any point in space. To get one pixel, it walks along that pixel's ray, asks the network about many points, and blends the answers from front to back:
+  </p>
+  <div class="se-equation"><span class="big">C = Σ<sub>i</sub> T<sub>i</sub> α<sub>i</sub> c<sub>i</sub>, &nbsp; T<sub>i</sub> = Π<sub>j&lt;i</sub> (1 − α<sub>j</sub>)</span></div>
+  <p>
+    Here c<sub>i</sub> is the colour of sample i, α<sub>i</sub> is how opaque it is, and T<sub>i</sub> is how much light gets past everything in front of it. The cost is in the number of samples. HINT trained on 4,096 rays per step, so 300,000 steps are about 1.2 billion rays. At 128 samples per ray, the default in the code it builds on, that is about <strong>157 billion network evaluations</strong> for the person alone. Many of them land in empty air.
+  </p>
+  <p>
+    A moving person makes it worse. The network describes the person in one fixed pose, so every sample must first be carried back from the pose in the video to that fixed one, which means finding the nearest part of the body for each point.
+  </p>
+</div>
+
+<!-- ==================== SPLATS ==================== -->
+<div class="se-section">
+  <h3>Splats turn the problem around</h3>
+  <p style="margin-top:0">
+    <a href="https://arxiv.org/abs/2308.04079">Gaussian splatting</a> keeps the blending formula and drops the network. The person is a list of soft ellipsoids, each with a position, size, rotation, opacity and colour. Instead of asking "what is at this point?" along every ray, the renderer draws each splat onto the few pixels it covers. Empty space holds no splats, so it costs almost nothing.
+  </p>
+  <p>
+    Animation gets simpler too. Each splat is attached to a skeleton, so a new pose moves the splats <em>forward</em> with the bones, once per splat rather than backwards once per sample.
+  </p>
+  <div class="rt-table">
+    <table>
+      <thead><tr><th></th><th>Thesis (HINT)</th><th>HINT page</th></tr></thead>
+      <tbody>
+        <tr><td>The person is</td><td>a neural network</td><td>24,000 splats on a body model</td></tr>
+        <tr><td>Training steps</td><td class="num">300,000</td><td class="num">1,600</td></tr>
+        <tr><td>Picture size</td><td class="num">1265 × 711</td><td class="num">up to 288 × 512</td></tr>
+        <tr><td>Background</td><td>learned as a second network</td><td>cut away</td></tr>
+        <tr><td>Hardware</td><td>NVIDIA A6000 workstation GPU</td><td>the GPU in a phone</td></tr>
+        <tr><td>Software</td><td>Python, PyTorch, CUDA</td><td>a web page</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p>
+    This is not a like-for-like race. The HINT page solves a smaller problem, with smaller pictures and no background, and I have not compared the two on the same test. Dropping what the demo did not need is part of the speed.
+  </p>
+</div>
+
+<!-- ==================== SYMMETRY ==================== -->
+<div class="se-section">
+  <h3>The idea that survived: left-right symmetry</h3>
+  <p style="margin-top:0">
+    If the camera only saw someone's left side, nothing in the video says what the right side looks like. The thesis added that information as a prior: in the fixed pose, a point x and its mirror image Sx should look alike. For the NeRF this was an extra loss on pairs of points:
+  </p>
+  <div class="se-equation"><span class="big">L<sub>sym</sub> = ‖ F(x) − F(Sx) ‖²</span></div>
+  <p>
+    With splats it becomes almost free. They are created in mirrored pairs, so each one already knows its twin. During training, a splat the video rarely shows is pulled towards the mirror image of its better-seen twin. If both sides were filmed, there is no pull, and each keeps what the video showed.
+  </p>
+  <p>
+    The demo is a flat, one-colour version of the same trainer, with its gradients also written by hand. It starts from a plain body shape, and the camera sees only the part left of the line. Press train, then switch symmetry off and train again.
+  </p>
+
+  <div class="rt-figs">
+    <figure><canvas id="rt-true" width="60" height="96" role="img" aria-label="The real person"></canvas><figcaption>The real person</figcaption></figure>
+    <figure><canvas id="rt-seen" width="60" height="96" role="img" aria-label="The part the camera saw"></canvas><figcaption>What the camera saw</figcaption></figure>
+    <figure><canvas id="rt-fit" width="60" height="96" role="img" aria-label="The learned splats"></canvas><figcaption>Learned splats</figcaption></figure>
+  </div>
+  <div class="rt-row" style="justify-content:center">
+    <button class="se-btn" id="rt-go">▶︎ Train</button>
+    <button class="se-btn sec" id="rt-again">↺ Start over</button>
+    <label><input type="checkbox" id="rt-sym" checked> Symmetry</label>
+  </div>
+  <div class="rt-row">
+    <label for="rt-share">Filmed share</label>
+    <input type="range" class="se-slider" id="rt-share" min="0.5" max="1" step="0.05" value="0.5">
+    <span class="rt-out" id="rt-share-out"></span>
+  </div>
+  <div class="rt-stats">
+    <div class="se-stat"><div class="val" id="rt-step">0</div><div class="lab">steps</div></div>
+    <div class="se-stat"><div class="val" id="rt-ms">–</div><div class="lab">ms per step</div></div>
+    <div class="se-stat"><div class="val" id="rt-in">–</div><div class="lab">dB, filmed part</div></div>
+    <div class="se-stat"><div class="val" id="rt-out">–</div><div class="lab">dB, unseen part</div></div>
+  </div>
+  <p>
+    The dark sleeve shows the limit of the idea. It is on the unseen arm, so symmetry cannot know about it and fills in a bare one. The prior gives a sensible guess, not the truth. Move the filmed share to 100% and train again: the sleeve appears, because the video now decides.
+  </p>
+  <p>
+    The scores are PSNR in decibels, where higher means closer to the real picture. In the paper, symmetry alone raised the baseline from 22.68 to 24.49 dB. In an early version of the splat trainer, on one clip learned from one side and scored on the other, it went from 17.1 to 18.3 dB. The two pairs come from different tests, so only the gain within each pair means anything.
+  </p>
+</div>
+
+<!-- ==================== FITTING IN A PAGE ==================== -->
+<div class="se-section">
+  <h3>Fitting it into a static page</h3>
+  <p style="margin-top:0">
+    This site is a folder of files. There is no server to run Python on, so everything happens on the visitor's device. The HINT page downloads its models once, about 110 MB in total, and the video never leaves the phone. Four choices make that possible:
+  </p>
+  <ul>
+    <li><strong>Start from a body.</strong> A small ready-made network finds the pose and body shape in each frame, and the splats start on that body. Most of the answer is there before the first step.</li>
+    <li><strong>Drop the background.</strong> With only the person left, the body itself is the reference frame. The slow step of recovering where the camera was disappears.</li>
+    <li><strong>Write the gradients by hand.</strong> The trainer is a set of WebGPU programs with no machine-learning framework. The picture is cut into 8 × 8 tiles, each with its own list of splats, and drawing and learning are loops over those lists.</li>
+    <li><strong>Correct the poses while learning.</strong> Small pose errors blur everything, so training also nudges the skeleton in each frame.</li>
+  </ul>
+  <p>Where the 26.4 seconds went, for 40 frames of a ten-second clip:</p>
+  <div class="rt-bar" role="img" aria-label="20.2 seconds reading, cutting out and posing; 1.9 seconds setting up; 4.2 seconds training">
+    <span style="flex:20.23"></span><span style="flex:1.89"></span><span style="flex:4.19"></span>
+  </div>
+  <div class="rt-table">
+    <table>
+      <thead><tr><th>Step</th><th>Seconds</th></tr></thead>
+      <tbody>
+        <tr><td>Read the frames, cut out the person, find the pose</td><td class="num">20.2</td></tr>
+        <tr><td>Set up the splats on the body</td><td class="num">1.9</td></tr>
+        <tr><td>Train, 1,600 steps (the solid part of the bar)</td><td class="num">4.2</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p>
+    Training used to be the long wait. Now it takes about 2.6 milliseconds per step, a sixth of the total. Most of the time goes into understanding the video. This is one run on one phone, with the models already downloaded, and the cut-out step has changed since.
+  </p>
+</div>
+
+<!-- ==================== WHAT FAST CHANGES ==================== -->
+<div class="se-section">
+  <h3>What a fast loop makes possible</h3>
+  <p style="margin-top:0">
+    When a run is short, ideas can be tested instead of argued about. The thesis also used PIFu, a network that guesses a full 3D person from one picture, and in the paper it mattered: the complete method reached 26.19 dB. The obvious move was to bring a modern equivalent along. Two small depth networks were tried in its place, over four short runs each:
+  </p>
+  <div class="rt-table">
+    <table>
+      <thead><tr><th>Prior</th><th>Unseen side, PSNR</th></tr></thead>
+      <tbody>
+        <tr><td>Symmetry only</td><td class="num">18.26 dB</td></tr>
+        <tr><td>Symmetry + DAViD depth</td><td class="num">18.21 dB</td></tr>
+        <tr><td>Symmetry + MoGe-2 depth</td><td class="num">18.02 dB</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p>
+    Neither helped, so neither is in the page. A likely reason is that they only describe the side the camera already sees, while PIFu also guessed the back.
+  </p>
+  <p>
+    The same loop exposed plainer mistakes. In the first real clip from a phone, bits of the floor were learned as shoes, a forearm was mistaken for part of the shirt, and changing window light was painted onto the clothes as streaks. Each was found by looking at a result, changing one thing, and looking again.
+  </p>
+  <p>
+    It is still a demo. Parts seen in only a few frames, often the back, come out blotchy. Loose clothes follow the limbs instead of swinging, and fingers are rough.
+  </p>
+</div>
+
+<div class="se-section">
+  <h3>What to keep from it</h3>
+  <ul>
+    <li><strong>The representation matters most.</strong> The blending formula is the same in both versions. Storing the person as splats instead of a network is what makes a hand-written trainer on a phone practical.</li>
+    <li><strong>A good prior outlives its model.</strong> Left-right symmetry moved from a loss on a neural network to a pull between paired splats, and does the same job.</li>
+    <li><strong>Iteration time is a feature.</strong> It decides how many ideas get tried, and therefore how good the last one is.</li>
+  </ul>
+  <p>
+    <a href="/hint/">Try it with your own video</a>, or read the <a href="https://github.com/Alexdruso/Alexdruso.github.io/tree/master/docs/src/scripts/hint">code</a> and the <a href="https://arxiv.org/abs/2405.19712">paper</a>. For the kind of network the thesis was built on, see <a href="/implicit-neural-representations/">implicit neural representations</a>.
+  </p>
+</div>
+
+<script>
+(function () {
+  const $ = id => document.getElementById(id);
+  const SN = document.querySelector(".study-note");
+  const readCols = () => { const c = StudyNote.reader(SN);
+    return { accent: c("--sn-accent"), panel: c("--sn-panel"), inset: c("--sn-panel-inset"), warn: c("--sn-warn"), muted: c("--sn-muted") }; };
+  let COL = readCols();
+
+  /* ---------- One day of runs ---------- */
+  const LOW = 10, HIGH = 72 * 3600, DAY = 86400;
+  const slider = $("rt-time"), strip = $("rt-strip");
+  let secs = 36000;
+  const words = s => s < 90 ? `${Math.round(s)} s` : s < 5400 ? `${Math.round(s / 60)} min` : `${(s / 3600).toFixed(s < 36000 ? 1 : 0)} h`;
+  function drawStrip() {
+    const dpr = window.devicePixelRatio || 1, w = strip.width = Math.max(1, Math.round(strip.clientWidth * dpr)), h = strip.height = Math.round(56 * dpr);
+    const g = strip.getContext("2d"), runs = DAY / secs, each = w / runs;
+    g.fillStyle = COL.panel; g.fillRect(0, 0, w, h);
+    g.fillStyle = COL.accent;
+    if (each < 2 * dpr) g.fillRect(0, 0, w, h);   // too many to tell apart
+    else for (let i = 0; i < runs; i++) {
+      const whole = i + 1 <= runs + 1e-9, gap = Math.min(2 * dpr, each * 0.3);
+      g.globalAlpha = whole ? 1 : 0.3;            // the last run does not finish today
+      g.fillRect(i * each, 0, each - gap, h);
+    }
+    g.globalAlpha = 1;
+    const done = Math.floor(runs + 1e-9);
+    $("rt-time-out").textContent = words(secs);
+    $("rt-count").textContent = `${done.toLocaleString("en")} finished ${done === 1 ? "run" : "runs"}`;
+  }
+  const place = () => { slider.value = Math.log(secs / LOW) / Math.log(HIGH / LOW); };
+  slider.addEventListener("input", () => { secs = LOW * Math.pow(HIGH / LOW, +slider.value); drawStrip(); });
+  document.querySelectorAll("[data-run]").forEach(b => b.addEventListener("click", () => { secs = +b.dataset.run; place(); drawStrip(); }));
+  window.addEventListener("resize", drawStrip);
+  place(); drawStrip();
+
+  /* ---------- A flat splat trainer ---------- */
+  const W = 60, H = 96, MID = W / 2;
+  const near = (x, y, ax, ay, bx, by) => {        // distance to a segment
+    const dx = bx - ax, dy = by - ay, t = Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / (dx * dx + dy * dy)));
+    return Math.hypot(x - ax - t * dx, y - ay - t * dy);
+  };
+  // The person, facing the camera: brightness at a point, 0 outside. Symmetric except for one long sleeve.
+  function person(x, y) {
+    const u = Math.abs(x - MID);
+    if (Math.hypot(u, (y - 13) * 0.85) < 6.6) return y < 9.5 ? 0.95 : 0.35;
+    if (u < 2.6 && y >= 18 && y < 23) return 0.35;
+    if (near(u, y, 9.5, 26, 16, 50) < 3) return y < 36 ? 0.85 : x > MID && y < 49 ? 1 : 0.35;
+    if (y >= 22 && y < 51 && u < 10.5 - Math.max(0, 25 - y)) return Math.floor((y - 22) / 5) % 2 ? 0.45 : 0.85;
+    if (near(u, y, 5.4, 52, 6.4, 84) < 4.3) return 0.65;
+    if (near(u, y, 6.6, 88, 8.8, 89) < 2.6) return 1;
+    return 0;
+  }
+  const truth = new Float32Array(W * H);
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    let v = 0;
+    for (const a of [0.25, 0.75]) for (const b of [0.25, 0.75]) v += person(x + a, y + b) / 4;
+    truth[y * W + x] = v;
+  }
+
+  // Each splat: x, y, log size, colour, opacity before the sigmoid. 2k and 2k+1 are twins.
+  const P = 5, RATE = [0.12, 0.12, 0.025, 0.03, 0.06];
+  let N, p, m, v, seen, step, running = false, line, spent, timed;
+  const image = new Float32Array(W * H);
+  const sigmoid = t => 1 / (1 + Math.exp(-t));
+
+  function reset() {
+    // The start: a plain body, thinner than the person and all one colour.
+    let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+    const spots = [];
+    while (spots.length < 130) {
+      const x = MID - rnd() * 21, y = 5 + rnd() * 86, u = MID - x;
+      const body = Math.hypot(u, (y - 13) * 0.85) < 5.6 || (u < 8 && y > 21 && y < 52) || near(u, y, 8.5, 26, 15.5, 50) < 1.8 || near(u, y, 5, 52, 6.2, 87) < 2.8;
+      if (body && spots.every(s => Math.hypot(s[0] - x, s[1] - y) > 1.7)) spots.push([x, y]);
+    }
+    N = spots.length * 2;
+    p = new Float64Array(N * P); m = new Float64Array(N * P); v = new Float64Array(N * P); seen = new Float64Array(N);
+    spots.forEach(([x, y], k) => {
+      p.set([x, y, Math.log(1.6), 0.3, 0.4], 2 * k * P);
+      p.set([W - x, y, Math.log(1.6), 0.3, 0.4], (2 * k + 1) * P);
+    });
+    step = 0; spent = 0; timed = 0;
+  }
+
+  // Draws all splats front to back; with `learnNow`, also takes one training step on the filmed part.
+  const from = new Int32Array(W * H + 1);
+  let who = new Int32Array(1 << 17), how = new Float64Array(1 << 17);
+  function pass(learnNow) {
+    from.fill(0);
+    const box = [];
+    for (let i = 0; i < N; i++) {
+      const o = i * P, r = 3 * Math.exp(p[o + 2]);
+      const x0 = Math.max(0, Math.floor(p[o] - r)), x1 = Math.min(W - 1, Math.floor(p[o] + r));
+      const y0 = Math.max(0, Math.floor(p[o + 1] - r)), y1 = Math.min(H - 1, Math.floor(p[o + 1] + r));
+      box.push([x0, x1, y0, y1]);
+      for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) from[y * W + x + 1]++;
+    }
+    for (let q = 0; q < W * H; q++) from[q + 1] += from[q];
+    if (from[W * H] > who.length) { who = new Int32Array(from[W * H] * 2); how = new Float64Array(from[W * H] * 2); }
+    const at = from.slice();
+    for (let i = 0; i < N; i++) {
+      const o = i * P, s2 = Math.exp(-2 * p[o + 2]), alpha = 0.98 * sigmoid(p[o + 4]), [x0, x1, y0, y1] = box[i];
+      for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
+        const dx = x + 0.5 - p[o], dy = y + 0.5 - p[o + 1], k = at[y * W + x]++;
+        who[k] = i; how[k] = alpha * Math.exp(-0.5 * (dx * dx + dy * dy) * s2);
+      }
+    }
+    const g = learnNow ? new Float64Array(N * P) : null, hit = learnNow ? new Float64Array(N) : null;
+    for (let q = 0; q < W * H; q++) {
+      let C = 0, T = 1;
+      for (let k = from[q]; k < from[q + 1]; k++) { C += T * how[k] * p[who[k] * P + 3]; T *= 1 - how[k]; }
+      image[q] = C;
+      const x = q % W;
+      if (!g || x >= line) continue;
+      const e = 2 * (C - truth[q]), y = (q - x) / W;
+      let before = 0; T = 1;
+      for (let k = from[q]; k < from[q + 1]; k++) {
+        const i = who[k], o = i * P, a = how[k], c = p[o + 3], s2 = Math.exp(-2 * p[o + 2]);
+        before += T * a * c;
+        // More of this splat adds its colour and hides what is behind it.
+        const da = e * (T * c - (C - before) / (1 - a)), dx = x + 0.5 - p[o], dy = y + 0.5 - p[o + 1];
+        g[o] += da * a * dx * s2; g[o + 1] += da * a * dy * s2;
+        g[o + 2] += da * a * (dx * dx + dy * dy) * s2;
+        g[o + 3] += e * T * a;
+        g[o + 4] += da * a * (1 - sigmoid(p[o + 4]));
+        hit[i] += T * a; T *= 1 - a;
+      }
+    }
+    if (g) update(g, hit);
+  }
+
+  function update(g, hit) {
+    step++;
+    const fall = Math.max(0.1, Math.pow(0.1, step / 800)), b1 = 1 - Math.pow(0.9, step), b2 = 1 - Math.pow(0.999, step);
+    for (let j = 0; j < N * P; j++) {
+      m[j] = 0.9 * m[j] + 0.1 * g[j]; v[j] = 0.999 * v[j] + 0.001 * g[j] * g[j];
+      p[j] -= RATE[j % P] * fall * (m[j] / b1) / (Math.sqrt(v[j] / b2) + 1e-6);
+    }
+    for (let i = 0; i < N; i++) {
+      const o = i * P;
+      p[o + 2] = Math.max(Math.log(0.6), Math.min(Math.log(4), p[o + 2]));
+      p[o + 3] = Math.max(0, Math.min(1, p[o + 3]));
+      seen[i] = 0.9 * seen[i] + 0.1 * hit[i];
+    }
+    if (!$("rt-sym").checked) return;
+    for (let i = 0; i < N; i++) {                 // a poorly seen splat follows its twin's mirror image
+      const j = i ^ 1, share = seen[j] / (seen[i] + seen[j] + 1e-9), pull = 0.1 * Math.max(0, Math.min(1, (share - 0.55) * 5));
+      if (!pull) continue;
+      for (let c = 0; c < P; c++) {
+        const goal = c ? p[j * P + c] : W - p[j * P];
+        p[i * P + c] += pull * (goal - p[i * P + c]);
+      }
+    }
+  }
+
+  const rgb = css => {
+    const g = document.createElement("canvas").getContext("2d", { willReadFrequently: true });
+    g.fillStyle = css; g.fillRect(0, 0, 1, 1); return g.getImageData(0, 0, 1, 1).data;
+  };
+  function show(id, values, cut) {
+    const g = $(id).getContext("2d"), out = g.createImageData(W, H), a = rgb(COL.panel), b = rgb(COL.accent), n = rgb(COL.inset);
+    for (let q = 0; q < W * H; q++) {
+      const hidden = cut && q % W >= line, t = Math.max(0, Math.min(1, values[q]));
+      for (let c = 0; c < 3; c++) out.data[q * 4 + c] = hidden ? n[c] : a[c] + (b[c] - a[c]) * t;
+      out.data[q * 4 + 3] = 255;
+    }
+    g.putImageData(out, 0, 0);
+    if (cut && line < W) { g.fillStyle = COL.muted; g.fillRect(line, 0, 1, H); }
+  }
+  function score(inside) {
+    let e = 0, n = 0;
+    for (let q = 0; q < W * H; q++) if ((q % W < line) === inside) { e += (image[q] - truth[q]) ** 2; n++; }
+    return n ? (-10 * Math.log10(e / n)).toFixed(1) : "–";
+  }
+  function paint() {
+    pass(false);
+    show("rt-true", truth); show("rt-seen", truth, true); show("rt-fit", image);
+    $("rt-step").textContent = step;
+    $("rt-ms").textContent = timed ? (spent / timed).toFixed(1) : "–";
+    $("rt-in").textContent = score(true); $("rt-out").textContent = score(false);
+    $("rt-share-out").textContent = `${Math.round(line / W * 100)}%`;
+  }
+  const LAST = 800;
+  const label = () => { $("rt-go").textContent = running ? "❚❚ Pause" : "▶︎ Train"; };
+  function tick() {
+    if (!running) return;
+    const began = performance.now();
+    let n = 0;
+    do { pass(true); n++; } while (step < LAST && n < 8 && performance.now() - began < 12);
+    spent += performance.now() - began; timed += n;
+    if (step >= LAST) { running = false; label(); }
+    paint();
+    if (running) requestAnimationFrame(tick);
+  }
+  const start = () => { if (step >= LAST) reset(); running = true; label(); requestAnimationFrame(tick); };
+  const restart = () => { running = false; label(); line = Math.round(+$("rt-share").value * W); reset(); paint(); };
+  $("rt-go").addEventListener("click", () => { if (running) { running = false; label(); } else start(); });
+  $("rt-again").addEventListener("click", restart);
+  $("rt-sym").addEventListener("change", restart);
+  $("rt-share").addEventListener("input", restart);
+  restart();
+
+  StudyNote.onThemeChange(() => { COL = readCols(); drawStrip(); paint(); });
+})();
+</script>
+
+</div>

@@ -85,6 +85,23 @@ import { notes, formatDate } from '../lib/notes';
   }
 
   var sketches = {
+    /* A person made of splats: the filmed half solid, its mirror image faint. */
+    'revisiting-my-thesis': function (ctx, w, h, t) {
+      var spots = [[7, 38, 13], [6, 58, 9], [10, 80, 13], [29, 80, 10], [9, 102, 13], [37, 100, 8], [10, 122, 12],
+        [43, 120, 7], [14, 144, 11], [15, 164, 10], [16, 183, 9], [21, 197, 8]];
+      ctx.fillStyle = t.accent;
+      for (var side = -1; side <= 1; side += 2) {
+        ctx.globalAlpha = side < 0 ? 0.75 : 0.22;
+        for (var i = 0; i < spots.length; i++) {
+          ctx.beginPath();
+          ctx.arc(w / 2 + side * spots[i][0], spots[i][1] - 8, spots[i][2], 0, 2 * Math.PI);
+          ctx.fill();
+        }
+      }
+      ctx.globalAlpha = 1;
+      ctx.strokeStyle = t.grid;
+      ctx.beginPath(); ctx.moveTo(w / 2, 12); ctx.lineTo(w / 2, h - 12); ctx.stroke();
+    },
     /* An induction head: mass on the stripe one step after each earlier match,
        plus the attention sink in column 0. */
     'attention-heads': function (ctx, w, h, t) {
