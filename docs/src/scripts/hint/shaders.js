@@ -393,8 +393,8 @@ fn learn(i: u32) -> f32 {
     anchors[i].w += learn(i) * f32(seen) / 1024.0;
   }
   if (u.leash > 0.0) {
-    // Stay near the body: drift back slowly, and never further than the leash.
-    var away = 0.998 * (params[i * 4u].xyz - anchors[i].xyz);
+    // Stay near the dressed body: drift back very slowly, and never further than the leash.
+    var away = 0.9998 * (params[i * 4u].xyz - anchors[i].xyz);
     away *= min(1.0, u.leash / max(length(away), 1e-6));
     params[i * 4u] = vec4f(anchors[i].xyz + away, params[i * 4u].w);
   }

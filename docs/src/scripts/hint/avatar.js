@@ -164,6 +164,141 @@ export function seed(body, rest, count, density = () => 1) {
   return { params, skin, normals };
 }
 
+/** Every splat that lands in the picture: centre in camera axes, normal, and pixel (not rounded). */
+function project({ params, skin, normals }, bones, c) {
+  const m = new Float32Array(12);
+  const found = [];
+  for (let i = 0; i < params.length / 16; i++) {
+    m.fill(0);
+    for (let k = 0; k < 4; k++) {
+      const w = ((skin[i * 2 + 1] >>> (8 * k)) & 255) / 255;
+      if (!w) continue;
+      const b = ((skin[i * 2] >>> (8 * k)) & 255) * 12;
+      for (let e = 0; e < 12; e++) m[e] += w * bones[b + e];
+    }
+    const turn = (r, from, o) => m[r * 4] * from[o] + m[r * 4 + 1] * from[o + 1] + m[r * 4 + 2] * from[o + 2];
+    const p = [turn(0, params, i * 16) + m[3], turn(1, params, i * 16) + m[7], turn(2, params, i * 16) + m[11]];
+    const n = [turn(0, normals, i * 3), turn(1, normals, i * 3), turn(2, normals, i * 3)];
+    const u = (p[0] / p[2]) * c.fx + c.cx, v = (p[1] / p[2]) * c.fy + c.cy;
+    if (u < 0 || v < 0 || u >= c.width || v >= c.height) continue;
+    const long = Math.hypot(...n) || 1;
+    found.push({ i, p, n: [n[0] / long, n[1] / long, n[2] / long], u, v, facing: -(n[0] * p[0] + n[1] * p[1] + n[2] * p[2]) / (Math.hypot(...p) * long) });
+  }
+  return found;
+}
+
+/**
+ * Dresses the body: moves the splats' starting places from the bare skin out to the
+ * clothes and the hair (or in, where the body model is too wide). Where the surface
+ * turns away from the camera it draws the person's outline, so the way from there to
+ * the edge of the cut-out is how far the clothes stand off. As the person turns, the
+ * outline passes over the whole body.
+ * Returns how far each splat moved along its normal, in metres.
+ */
+export function dress(seeds, frames, targets, { rounds = 3, most = 0.2, edge = 0.35, near = 0.02, looks = 20 } = {}) {
+  const { params, skin, normals } = seeds;
+  const count = params.length / 16;
+  const moved = new Float32Array(count);
+  // Neighbouring frames show nearly the same outline, so some of them are enough.
+  const every = Math.max(1, frames.length / looks);
+  const chosen = Array.from({ length: Math.min(looks, frames.length) }, (_, k) => Math.floor(k * every));
+  for (let round = 0; round < rounds; round++) {
+    const sum = new Float64Array(count), weight = new Float64Array(count);
+    for (const f of chosen) {
+      const { bones } = frames[f];
+      const { pixels, camera: c } = targets[f];
+      const splats = project(seeds, bones, c);
+      const body = new Uint8Array(c.width * c.height);
+      const r = c.height / 110;
+      for (const { u, v } of splats) {
+        for (let y = Math.max(0, Math.ceil(v - r)); y <= Math.min(c.height - 1, v + r); y++) {
+          const w = Math.sqrt(r * r - (y - v) ** 2);
+          body.fill(1, y * c.width + Math.max(0, Math.ceil(u - w)), y * c.width + Math.min(c.width, Math.floor(u + w) + 1));
+        }
+      }
+      const drawn = (u, v) => u >= 0 && v >= 0 && u < c.width && v < c.height && body[Math.round(v) * c.width + Math.round(u)];
+      const inside = (u, v) => u >= 0 && v >= 0 && u < c.width && v < c.height && pixels[(v | 0) * c.width + (u | 0)] >>> 24 > 127;
+      const parts = new Map();
+      for (const { i, p, n, u, v, facing } of splats) {
+        if (Math.abs(facing) > edge) continue;
+        const long = Math.hypot(n[0], n[1]);
+        const x = n[0] / long, y = n[1] / long;
+        const pixel = p[2] / c.fx;
+        const far = most / pixel;
+        // Where the body itself ends. Another part of it lies beyond? Then this is not the outline.
+        let own = 0;
+        while (own < r * 3 && drawn(u + x * own, v + y * own)) own += 0.5;
+        if (own >= r * 3 || u + x * own < 1 || v + y * own < 1 || u + x * own >= c.width - 1 || v + y * own >= c.height - 1) continue;
+        const skinEdge = own - 0.25 - r + Math.exp(params[i * 16 + 4]) / pixel;
+        // And where the person in the picture ends.
+        const a = u + x * skinEdge, b = v + y * skinEdge;
+        const start = inside(a, b);
+        let d = 0.5;
+        for (; d < far; d += 0.5) {
+          const q = start ? d : -d;
+          if (start && d > r * 2 && drawn(a + x * q, b + y * q)) { d = far; break; }
+          if (inside(a + x * q, b + y * q) !== start) break;
+        }
+        if (d >= far) continue;
+        const j = skin[i * 2] & 255;
+        if (!parts.has(j)) parts.set(j, []);
+        parts.get(j).push([i, (start ? d - 0.25 : 0.25 - d) * pixel, x, y, 1 - Math.abs(facing) / edge]);
+      }
+      for (const list of parts.values()) {
+        // A limb posed a little off shifts as a whole, out on one side and in on the other: that is pose, not clothes.
+        let xx = 0.5, xy = 0, yy = 0.5, dx = 0, dy = 0, mx = 0, my = 0, md = 0, all = 1e-6;
+        for (const [, d, x, y, w] of list) { all += w; mx += w * x; my += w * y; md += w * d; }
+        mx /= all; my /= all; md /= all;
+        for (const [, d, x, y, w] of list) {
+          xx += w * (x - mx) ** 2; xy += w * (x - mx) * (y - my); yy += w * (y - my) ** 2;
+          dx += w * (x - mx) * (d - md); dy += w * (y - my) * (d - md);
+        }
+        const det = xx * yy - xy * xy;
+        const tx = (dx * yy - dy * xy) / det, ty = (dy * xx - dx * xy) / det;
+        for (const [i, d, x, y, w] of list) { sum[i] += w * (d - tx * x - ty * y); weight[i] += w; }
+      }
+    }
+    const off = smooth(seeds, sum, weight, near);
+    for (let i = 0; i < count; i++) {
+      const to = Math.max(-most / 2, Math.min(most, moved[i] + off[i]));
+      for (let k = 0; k < 3; k++) params[i * 16 + k] += (to - moved[i]) * normals[i * 3 + k];
+      moved[i] = to;
+    }
+  }
+  return moved;
+}
+
+/** Weighted averages over what is near and faces the same way, twins included; fades to nothing where nothing is known. */
+function smooth({ params, normals }, sum, weight, near) {
+  const count = params.length / 16;
+  const cell = near * 2, grid = new Map();
+  const key = (x, y, z) => (x + 200) * 160000 + (y + 200) * 400 + z + 200;
+  const at = (i) => [0, 1, 2].map((k) => Math.floor(params[i * 16 + k] / cell));
+  for (let i = 0; i < count; i++) {
+    if (!weight[i] && !weight[i ^ 1]) continue;
+    const k = key(...at(i));
+    if (!grid.has(k)) grid.set(k, []);
+    grid.get(k).push(i);
+  }
+  const out = new Float32Array(count);
+  for (let i = 0; i < count; i++) {
+    const [x, y, z] = at(i);
+    let s = 0, w = 0.3;
+    for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (let c = -1; c <= 1; c++) {
+      for (const j of grid.get(key(x + a, y + b, z + c)) ?? []) {
+        const same = normals[i * 3] * normals[j * 3] + normals[i * 3 + 1] * normals[j * 3 + 1] + normals[i * 3 + 2] * normals[j * 3 + 2];
+        if (same < 0.3) continue;
+        const d = (params[i * 16] - params[j * 16]) ** 2 + (params[i * 16 + 1] - params[j * 16 + 1]) ** 2 + (params[i * 16 + 2] - params[j * 16 + 2]) ** 2;
+        const k = same * Math.exp(-d / (2 * near * near));
+        s += k * (sum[j] + 0.3 * sum[j ^ 1]);
+        w += k * (weight[j] + 0.3 * weight[j ^ 1]);
+      }
+    }
+    out[i] = s / w;
+  }
+  return out;
+}
+
 /**
  * Starting colours: the average of what each splat covers in the pictures that see
  * it from the front. With `mirror`, a side that was not filmed takes its twin's.
@@ -256,6 +391,7 @@ export async function prepare(device, body, person, targets, { splats = 24000, s
     return { full, small };
   });
   const seeds = seed(body, person.rest, splats);
+  dress(seeds, person.frames, targets);
   const seen = paint(seeds, person.frames, targets, mirror);
   trainer.setSplats(seeds);
   return { trainer, views, skin: seeds.skin, seen, filmed: seen.reduce((a, b) => a + b, 0) / splats };
