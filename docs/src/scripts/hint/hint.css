@@ -1,5 +1,6 @@
 /* The /hint/ page. Colours mirror styles/_variables.scss. */
 .hint { --hint-ink: #17191c; --hint-soft: #5a605b; --hint-line: #d9dcd5; --hint-plate: #eef0ec; --hint-blue: #0b4f8a; --hint-on: #fff; --hint-earth: #a5622f; color: var(--hint-ink); display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); gap: 24px 56px; align-items: center; }
+.hint[data-now="play"] { align-items: start; }
 .dark-theme .hint { --hint-ink: #e3e5e1; --hint-soft: #a0a69f; --hint-line: #353b40; --hint-plate: #1b1f23; --hint-blue: #7fb2e5; --hint-on: #14171a; --hint-earth: #d59a6b; }
 .hint [hidden] { display: none; }
 .hint h1 { margin: 0 0 0.4em; font-size: clamp(30px, 3.4vw, 42px); font-weight: 500; line-height: 1.1; letter-spacing: -0.4px; color: inherit; text-wrap: balance; }

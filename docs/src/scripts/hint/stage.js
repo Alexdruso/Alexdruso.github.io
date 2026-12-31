@@ -51,13 +51,13 @@ export class Stage {
     if (turn !== this.turn) { if (next.own) next.trainer.destroy(); return; }
     this.clear();
     this.now = { ...next, present, mover: new Mover(next.rig) };
-    this.times = [];
   }
 
   /** Lets go of whoever is on stage; the canvas keeps the last picture until the next one. */
   clear() {
     if (this.now?.own) this.now.trainer.destroy();
     this.now = null;
+    this.times = [];
   }
 
   /** Cancels a `show` that is still on its way, too. */
@@ -123,12 +123,12 @@ export class Stage {
     this.#ring(floor, named ? person?.angles : null);
     this.root.classList.add('is-live');
     this.busy = true;
-    const began = performance.now();
+    const began = performance.now(), { times } = this;
     const done = () => { this.busy = false; };
     trainer.device.queue.onSubmittedWorkDone().then(() => {
       done();
-      this.times.push(performance.now() - began);
-      if (this.times.length > 60) this.times.shift();
+      times.push(performance.now() - began);
+      if (times.length > 60) times.shift();
     }, done);
   }
 
