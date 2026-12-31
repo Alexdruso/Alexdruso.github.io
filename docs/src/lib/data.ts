@@ -13,6 +13,8 @@ export interface NavItem {
 export interface Project {
   title: string;
   repo: string;
+  /** A page on this site where the project can be used. */
+  page?: string;
   year: number;
   period?: string;
   role?: string;
@@ -32,6 +34,8 @@ export interface Publication {
   first_author?: boolean;
   tldr?: string;
   project?: string;
+  /** A page on this site where the work can be tried. */
+  demo?: string;
   pdf?: string;
   arxiv?: string;
   doi?: string;

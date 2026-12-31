@@ -3,7 +3,7 @@
 # Sorted reverse-chronologically; the publications page sorts by `year` anyway.
 #
 # `tldr` is a one-line, plain-language summary for non-specialists.
-# Optional links, shown in this order: project (project page), pdf, arxiv,
+# Optional links, shown in this order: demo (a page on this site), project (project page), pdf, arxiv,
 # doi (bare DOI, no URL prefix), code. `bibtex` is shown in a collapsible
 # block with a copy button; DOI metadata comes from Crossref.
 
@@ -22,6 +22,7 @@
   tldr: "Builds a complete 3D model of a person, including the sides no camera saw, from just a few views, by assuming the body is roughly left-right symmetric. Aimed at cameras inside vehicles, which only ever see people from a few angles."
   pdf: "https://arxiv.org/pdf/2405.19712"
   arxiv: "https://arxiv.org/abs/2405.19712"
+  demo: "/hint/"
   doi: "10.1109/IV55156.2024.10588836"
   bibtex: |
     @inproceedings{sanvito2024hint,

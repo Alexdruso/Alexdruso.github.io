@@ -6,6 +6,15 @@
 # are intentionally excluded.
 # Sorted reverse-chronologically; the projects page renders this order as-is.
 
+- title: "HINT in the browser"
+  repo: "https://github.com/Alexdruso/Alexdruso.github.io"
+  page: "/hint/"
+  year: 2026
+  role: "Solo"
+  context: "A remake of my master's thesis work"
+  description: "Turns a short video of one person into a 3D person you can move, on the visitor's own device. The thesis used a neural radiance field; this version fits Gaussian splats on a body model with a trainer written in WebGPU, gradients included, and keeps the thesis's idea of completing the sides the camera missed from the body's left-right symmetry."
+  tags: ["WebGPU", "WGSL", "JavaScript", "Gaussian splatting", "ONNX Runtime"]
+
 - title: "Kaggle Playground Series — ongoing"
   repo: "https://github.com/Alexdruso/data-science-stuff"
   year: 2026

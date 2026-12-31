@@ -12,7 +12,7 @@ function truncate(text: string, n: number): string {
 export const GET: APIRoute = () => {
   const index = [
     ...navigation.map((item) => ({ title: item.title, url: item.url, type: 'Page', text: '' })),
-    ...projects.map((p) => ({ title: p.title, url: '/projects/', type: 'Project', text: (p.tags ?? []).join(' ') })),
+    ...projects.map((p) => ({ title: p.title, url: p.page ?? '/projects/', type: 'Project', text: (p.tags ?? []).join(' ') })),
     ...publications.map((p) => ({ title: p.title, url: '/publications/', type: 'Publication', text: p.venue ?? '' })),
     ...notes.map((note) => ({
       title: note.title,

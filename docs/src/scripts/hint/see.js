@@ -26,8 +26,11 @@ const wait = (target, event, ms, what) => new Promise((resolve, reject) => {
   target.addEventListener('error', fail, { once: true });
 });
 
-/** Opens a clip and hands out `count` evenly spaced frames, no larger than 1280 pixels. */
-export async function openVideo(url, count) {
+/**
+ * Opens a clip and hands out evenly spaced frames, no larger than 1280 pixels.
+ * @param {(seconds:number)=>number} many how many frames to take
+ */
+export async function openVideo(url, many) {
   const video = document.createElement('video');
   Object.assign(video, { muted: true, playsInline: true, preload: 'auto', src: url });
   const broken = 'This browser could not open that video.';
@@ -39,10 +42,11 @@ export async function openVideo(url, count) {
   }
   const { duration, videoWidth, videoHeight } = video;
   if (!videoWidth || !duration) throw new Error(broken);
+  const count = many(duration);
   const scale = Math.min(1, 1280 / Math.max(videoWidth, videoHeight));
   const width = Math.round(videoWidth * scale), height = Math.round(videoHeight * scale);
   return {
-    duration, width, height,
+    duration, width, height, count,
     async frame(i) {
       const time = Math.min(duration - 0.01, (duration * (i + 0.5)) / count);
       if (Math.abs(video.currentTime - time) > 1e-4) {
@@ -57,11 +61,21 @@ export async function openVideo(url, count) {
   };
 }
 
-/** Downloads a file split in parts; `progress` gets bytes. */
-async function download(base, parts, progress) {
+/** Change this when any file in static/hint-models/ changes: browsers keep the old ones until then. */
+const KEEP = 'hint-models-1';
+
+/**
+ * Downloads a file split in parts; `progress` gets bytes. The browser keeps the parts,
+ * so only the first visit waits for them.
+ */
+export async function download(base, parts, progress = () => {}) {
+  // Private windows and sandboxed frames may not have this.
+  let kept = null;
+  try { kept = await caches.open(KEEP); } catch { /* downloads again */ }
   const buffers = await Promise.all(parts.map(async (name) => {
-    const response = await fetch(base + name);
-    if (!response.ok) throw new Error(`Could not load ${name}.`);
+    const had = await kept?.match(base + name).catch(() => null);
+    const response = had ?? await fetch(base + name);
+    if (!response.ok) throw new Error('Part of the download failed. Check the connection and try again.');
     const chunks = [];
     const reader = response.body.getReader();
     for (;;) {
@@ -70,7 +84,9 @@ async function download(base, parts, progress) {
       chunks.push(value);
       progress(value.length);
     }
-    return new Blob(chunks);
+    const whole = new Blob(chunks);
+    if (!had) await kept?.put(base + name, new Response(whole)).catch(() => {});
+    return whole;
   }));
   return new Uint8Array(await new Blob(buffers).arrayBuffer());
 }
@@ -227,7 +243,7 @@ class Eyes {
   /**
    * One look at the person. Null when nobody was found.
    * @param {OffscreenCanvas} canvas
-   * @param {{width:number, height:number}} size of the training picture
+   * @param {{width:number, height:number}} [size] of the training picture; without it only the pose is returned
    */
   async look(canvas, size) {
     const { width: W, height: H } = canvas;
@@ -269,7 +285,7 @@ class Eyes {
     return {
       pose: Float32Array.from(out.mhr_params.data), shape: Float32Array.from(out.shape_params.data), rays,
       cropped: box[1] <= 2 || box[3] >= H - 2 || box[0] <= 2 || box[2] >= W - 2,
-      ...crop(canvas, near.mask, [left, top, s], box, focal, size),
+      ...(size && crop(canvas, near.mask, [left, top, s], box, focal, size)),
     };
   }
 

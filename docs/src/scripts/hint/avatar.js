@@ -8,6 +8,7 @@ import { SplatTrainer } from './trainer.js';
 
 /** Joints the training may turn: hips, spine, neck, shoulders, elbows, wrists, knees, ankles. */
 const TURNING = [1, 2, 3, 4, 18, 19, 20, 35, 37, 39, 40, 41, 75, 76, 77, 110, 113];
+const HIPS = 1;
 
 function random(seed) {
   let s = seed;
@@ -52,10 +53,13 @@ function place(points, rays) {
  * @param {import('./body.js').Body} body
  * @param {{pose:ArrayLike<number>, shape:ArrayLike<number>, rays:ArrayLike<number>}[]} looks
  *   `rays`: shoulders to feet as (x, y) at distance 1 from the camera
+ * @param {{shape:number[], proportions:number[]}} [known] puts these poses on somebody else's body
  */
-export function assemble(body, looks) {
-  const shape = average(looks.map((l) => Array.from(l.shape)));
-  const proportions = average(looks.map((l) => Array.from(l.pose).slice(PROPORTIONS)));
+export function assemble(body, looks, known) {
+  const { shape, proportions } = known ?? {
+    shape: average(looks.map((l) => Array.from(l.shape))),
+    proportions: average(looks.map((l) => Array.from(l.pose).slice(PROPORTIONS))),
+  };
   const rest = body.rest(shape);
   const frames = looks.map((look) => {
     const pose = Float32Array.from(look.pose);
@@ -65,7 +69,7 @@ export function assemble(body, looks) {
     const move = place(body.landmarks(rest, state, still, [0, 0, 0]), look.rays);
     return { state, move, bones: body.matrices(state, move), pivots: pivots(body, state, move) };
   });
-  return { rest, proportions, frames };
+  return { rest, shape, proportions, frames };
 }
 
 function pivots(body, state, move) {
@@ -76,8 +80,28 @@ function pivots(body, state, move) {
   return out;
 }
 
-/** Covers the surface with flat splats; numbers 2k and 2k+1 are each other's mirror image. */
-export function seed(body, rest, count) {
+/** Copied poses are found one by one, so they shake a little: each is averaged with its neighbours. */
+export function steady(frames) {
+  const mix = (key, i) => frames[i][key].map((v, e) => (v * 2
+    + frames[Math.max(0, i - 1)][key][e] + frames[Math.min(frames.length - 1, i + 1)][key][e]) / 4);
+  return frames.map((_, i) => ({ bones: mix('bones', i), pivots: mix('pivots', i) }));
+}
+
+/** From where each frame was filmed, as angles around the person: 0 is the front, a quarter turn their left. */
+export function angles(frames) {
+  return frames.map(({ bones, pivots: p }) => {
+    const m = HIPS * 12, to = [0, 1, 2].map((k) => -p[HIPS * 4 + k]);
+    // The hips' turn, undone; y and z of the rest pose point the other way in the camera.
+    const [x, z] = [0, 2].map((c) => bones[m + c] * to[0] + bones[m + 4 + c] * to[1] + bones[m + 8 + c] * to[2]);
+    return Math.atan2(x, z);
+  });
+}
+
+/**
+ * Covers the surface with flat splats; numbers 2k and 2k+1 are each other's mirror image.
+ * @param {(face:number)=>number} [density] how much denser than normal each part should be
+ */
+export function seed(body, rest, count, density = () => 1) {
   const R = random(7);
   const { faces } = body;
   const at = (v) => [rest[v * 3], rest[v * 3 + 1], rest[v * 3 + 2]];
@@ -88,14 +112,14 @@ export function seed(body, rest, count) {
   const area = new Float32Array(faces.length / 3);
   let total = 0;
   for (let f = 0; f < area.length; f++) {
-    total += Math.hypot(...cross(at(faces[f * 3]), at(faces[f * 3 + 1]), at(faces[f * 3 + 2]))) / 2;
+    total += Math.hypot(...cross(at(faces[f * 3]), at(faces[f * 3 + 1]), at(faces[f * 3 + 2]))) / 2 * density(f);
     area[f] = total;
   }
   const spread = Math.sqrt(total / count);
   const params = new Float32Array(count * 16);
   const skin = new Uint32Array(count * 2);
   const normals = new Float32Array(count * 3);
-  const put = (i, corners, bary, flip) => {
+  const put = (i, corners, bary, flip, size) => {
     const [a, b, c] = corners.map(at);
     const p = [0, 1, 2].map((k) => a[k] * bary[0] + b[k] * bary[1] + c[k] * bary[2]);
     const n = cross(a, b, c);
@@ -103,8 +127,8 @@ export function seed(body, rest, count) {
     const [nx, ny, nz] = n.map((v) => v / length);
     const w = Math.sqrt(Math.max(1e-6, (1 + nz) / 2));
     const q = nz < -0.9999 ? [1, 0, 0, 0] : [-ny / (2 * w), nx / (2 * w), 0, w];
-    const e = Math.log(spread * 0.75);
-    params.set([...p, 2, e, e, Math.log(spread * 0.2), 0, ...q, 0.5, 0.5, 0.5, 0], i * 16);
+    const e = Math.log(size * 0.75);
+    params.set([...p, 2, e, e, Math.log(size * 0.2), 0, ...q, 0.5, 0.5, 0.5, 0], i * 16);
     normals.set([nx, ny, nz], i * 3);
     const sum = new Map();
     corners.forEach((v, k) => {
@@ -133,8 +157,9 @@ export function seed(body, rest, count) {
     const r = Math.sqrt(R()), s = R();
     const bary = [1 - r, r * (1 - s), r * s];
     const corners = [0, 1, 2].map((k) => faces[lo * 3 + k]);
-    put(i, corners, bary, false);
-    put(i + 1, corners.map((v) => body.mirror[v]), bary, true);
+    const size = spread / Math.sqrt(density(lo));
+    put(i, corners, bary, false, size);
+    put(i + 1, corners.map((v) => body.mirror[v]), bary, true, size);
   }
   return { params, skin, normals };
 }
@@ -142,6 +167,7 @@ export function seed(body, rest, count) {
 /**
  * Starting colours: the average of what each splat covers in the pictures that see
  * it from the front. With `mirror`, a side that was not filmed takes its twin's.
+ * Returns which splats were filmed.
  */
 export function paint(seeds, frames, targets, mirror = true) {
   const { params, skin, normals } = seeds;
@@ -183,13 +209,13 @@ export function paint(seeds, frames, targets, mirror = true) {
   const color = (i) => [0, 1, 2].map((c) => sum[i * 4 + c] / sum[i * 4 + 3] / 255);
   const good = (i) => sum[i * 4 + 3] > 0.05;
   const twin = (i) => mirror && good(i ^ 1);
-  let filmed = 0;
+  const seen = Uint8Array.from({ length: count }, (_, i) => Number(good(i)));
   const known = [];
   for (let i = 0; i < count; i++) {
-    if (good(i)) { filmed++; if (i % 4 < 2) known.push(i); }
+    if (good(i) && i % 4 < 2) known.push(i);
     if (good(i) || twin(i)) params.set(color(good(i) ? i : i ^ 1), i * 16 + 12);
   }
-  if (!known.length) return 0;
+  if (!known.length) return seen;
   // Never filmed on either side: borrow from the nearest filmed surface, at the
   // same height if possible, so a shirt's back takes the shirt's colour.
   const colors = known.map(color);
@@ -205,7 +231,7 @@ export function paint(seeds, frames, targets, mirror = true) {
     });
     params.set(mix.map((v) => v / weight), i * 16 + 12);
   }
-  return filmed / count;
+  return seen;
 }
 
 /** A trainer for this person with every frame's picture loaded, at full and half size. */
@@ -230,9 +256,9 @@ export async function prepare(device, body, person, targets, { splats = 24000, s
     return { full, small };
   });
   const seeds = seed(body, person.rest, splats);
-  const filmed = paint(seeds, person.frames, targets, mirror);
+  const seen = paint(seeds, person.frames, targets, mirror);
   trainer.setSplats(seeds);
-  return { trainer, views, filmed };
+  return { trainer, views, skin: seeds.skin, seen, filmed: seen.reduce((a, b) => a + b, 0) / splats };
 }
 
 function half(pixels, width, height) {

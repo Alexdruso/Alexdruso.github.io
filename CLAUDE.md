@@ -146,14 +146,19 @@ gitignored.
   design-system and interactivity guide for these notes (see below). The
   `add-study-note` skill (`.claude/skills/add-study-note/`) scaffolds and
   screenshots notes.
-- **HINT (in progress)**: an in-browser video-to-avatar page planned at `/hint/`.
+- **HINT**: `/hint/` turns a clip of one person into a 3D person you can move, in the browser.
   `docs/src/scripts/hint/`: `see.js` (video frames, cut-out, pose, via onnxruntime-web
   from a CDN), `body.js` (the MHR body model: skeleton, skinning, shape), `avatar.js`
   (splats on that body, starting colours, training schedule), `trainer.js` + `shaders.js`
   (WebGPU Gaussian-splat trainer with hand-derived gradients, pose correction and the
-  left-right symmetry prior), `moves.js`. Two unlinked, `noindex` pages:
-  `/hint/try/` runs all of it on a clip, `/hint/bench/` times a device with a synthetic
-  person (`figure.js`). The networks are in `docs/static/hint-models/`, made by the three
+  left-right symmetry prior), `moves.js` (moves and camera), `maker.js` (clip to person, clip
+  to motion; no page code), `person.js` (a finished person as data; saving in IndexedDB),
+  `stage.js` (canvas, floor ring, dragging), `page.js` (screens, switched by the URL hash).
+  `/hint/?quick` is a tiny run that only checks that every part works. The first screen's
+  person is `figure.bin`, drawn by `scripts/hint/make_figure.mjs`; its still is
+  `static/images/hint-figure.webp`. `/hint/bench/` (unlinked, `noindex`) times a device with a
+  synthetic person (`figure.js`); `/hint/try/` only redirects. Browsers keep the model files:
+  change `KEEP` in `see.js` whenever one of them changes. The networks are in `docs/static/hint-models/`, made by the
   `docs/scripts/hint/convert_*.py` scripts. Its `*.bin` files are in **Git LFS**, so the CI
   `build` job checks out with `lfs: true`; without it the site would serve pointer files.
   Every deploy uses about 83 MB of the account's LFS bandwidth. The pose weights are for

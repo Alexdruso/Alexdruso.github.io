@@ -3,7 +3,7 @@ import type { APIRoute } from 'astro';
 import { absoluteUrl } from '../site';
 import { notes } from '../lib/notes';
 
-const PAGES = ['/', '/publications/', '/projects/', '/study-notes/', '/cv/', '/game/'];
+const PAGES = ['/', '/publications/', '/projects/', '/study-notes/', '/cv/', '/game/', '/hint/'];
 const FILES = ['/public/Alessandro_Sanvito_CV.pdf'];
 
 export const GET: APIRoute = () => {

@@ -1,0 +1,102 @@
+---
+// /hint/: a clip of one person in, a 3D person you can move out, all on the visitor's device.
+// Four screens, switched by scripts/hint/page.js through the URL's #hash. The models in
+// static/hint-models/ are for non-commercial use only: keep this page free of ads and paid work.
+import Base from '../../layouts/Base.astro';
+import '../../scripts/hint/hint.css';
+---
+<Base title="HINT: a short video becomes a 3D person" excerpt="Turn a short video of one person into a 3D person you can move, right in your browser. The video never leaves your device.">
+  <div class="hint" data-now="arrive">
+    <div class="hint-stage">
+      <canvas class="hint-floor" aria-hidden="true"></canvas>
+      <img class="hint-poster" src="/images/hint-figure.webp" width="720" height="960" alt="" />
+      <canvas class="hint-person" width="720" height="960" tabindex="0" role="img" aria-label="A person in 3D. Drag, or use the left and right arrow keys, to turn them."></canvas>
+      <p class="hint-caption" aria-live="polite"></p>
+    </div>
+
+    <div class="hint-side">
+      <section data-view="arrive">
+        <h1 tabindex="-1">A short video becomes a 3D person you can move</h1>
+        <p>Drag to look around and pick a move, then make one of yourself. Your own device does all the work, and the video never leaves it.</p>
+        <div class="hint-moves" role="group" aria-label="Move" data-moves="Walk Wave Dance"></div>
+        <div class="hint-row"><button type="button" class="hint-button hint-main" data-go="film" data-start>Make my own</button></div>
+        <p class="hint-problem" data-problem hidden></p>
+        <div data-saved hidden>
+          <h2>Saved on this device</h2>
+          <ul class="hint-people"></ul>
+        </div>
+        <p class="hint-small">This one is drawn, not filmed. The page is based on <a href="https://arxiv.org/abs/2405.19712">HINT</a>, my thesis work: it completes the sides of a person the camera missed, using the body's left-right symmetry. The networks are for non-commercial use: <a href="/hint-models/NOTICE.txt">credits and licences</a>.</p>
+      </section>
+
+      <section data-view="film" hidden>
+        <h1 tabindex="-1">Turn around once, slowly</h1>
+        <p>Prop the phone up or ask someone to hold it still, then make one full turn in about ten seconds.</p>
+        <ul class="hint-list">
+          <li>One person in the picture</li>
+          <li>Head to feet always visible</li>
+          <li>Arms slightly away from the body</li>
+          <li>Even light, fitted clothes</li>
+        </ul>
+        <div class="hint-row">
+          <label class="hint-button hint-main">Film now<input type="file" accept="video/*" capture="environment" data-clip="make" /></label>
+          <label class="hint-button">Choose a video<input type="file" accept="video/*" data-clip="make" /></label>
+        </div>
+        <p class="hint-small">Missed a side? That's fine. It gets filled in from the other one. The first time, the page downloads about 110 MB, so use Wi-Fi.</p>
+      </section>
+
+      <section data-view="learn" hidden>
+        <h1 tabindex="-1" data-title>Learning you</h1>
+        <p class="hint-clock"><span data-clock></span><small data-unit></small></p>
+        <progress max="1" value="0" aria-label="Progress"></progress>
+        <ol class="hint-list" data-steps>
+          <li data-step="load"><span>Get the networks</span><output></output></li>
+          <li data-step="see"><span>Find the body in each picture</span><output></output></li>
+          <li data-step="prepare"><span>Set up a body of that size</span><output></output></li>
+          <li data-step="learn"><span>Fit shape and colour, both sides</span><output></output></li>
+        </ol>
+        <p class="hint-small">Keep this page in front.</p>
+        <div class="hint-row">
+          <button type="button" class="hint-button" data-enough hidden>Good enough, play now</button>
+          <button type="button" class="hint-button" data-cancel>Cancel</button>
+        </div>
+      </section>
+
+      <section data-view="play" hidden>
+        <h1 tabindex="-1">Your turn to move</h1>
+        <div class="hint-moves" role="group" aria-label="Move" data-moves="Walk Wave Dance Jump Squat Stand" data-own></div>
+        <label class="hint-speed">Speed<input type="range" min="0.3" max="2" step="0.1" value="1" /></label>
+        <h2>What the camera missed</h2>
+        <div class="hint-moves" role="group" aria-label="What the camera missed">
+          <button type="button" class="hint-button" data-reveal="all" aria-pressed="true">Complete</button>
+          <button type="button" class="hint-button" data-reveal="filmed" aria-pressed="false">Filmed only</button>
+          <button type="button" class="hint-button" data-reveal="filled" aria-pressed="false">Show filled</button>
+        </div>
+        <div class="hint-row">
+          <label class="hint-button hint-main">Copy moves from a video<input type="file" accept="video/*" data-clip="copy" /></label>
+          <button type="button" class="hint-button" data-save>Save on this device</button>
+          <button type="button" class="hint-button" data-go="film">Make another</button>
+        </div>
+        <p class="hint-small" data-message aria-live="polite"></p>
+        <details class="hint-numbers" data-numbers>
+          <summary>Numbers from this run</summary>
+          <textarea readonly rows="8" aria-label="Numbers from this run"></textarea>
+          <button type="button" class="hint-button" data-copy>Copy the numbers</button>
+        </details>
+      </section>
+
+      <section data-view="stop" hidden>
+        <h1 tabindex="-1">That did not work</h1>
+        <p data-why></p>
+        <div class="hint-row">
+          <button type="button" class="hint-button hint-main" data-go="film">Try again</button>
+          <button type="button" class="hint-button" data-copy>Copy the details</button>
+        </div>
+      </section>
+    </div>
+  </div>
+  <noscript><p>This page needs JavaScript.</p></noscript>
+  <script>
+    import { mount } from '../../scripts/hint/page.js';
+    mount(document.querySelector('.hint')!, { models: '/hint-models/' });
+  </script>
+</Base>

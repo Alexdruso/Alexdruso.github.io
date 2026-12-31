@@ -16,6 +16,11 @@ body.bin, body.json
   Modified: repacked as plain tables, with a left-right vertex map added
   (docs/scripts/hint/convert_body_model.py).
 
+figure.bin
+  The drawn person on the page's first screen: the Momentum Human Rig's average
+  body with clothes painted on (docs/scripts/hint/make_figure.mjs). Made from
+  body.bin, so the same licences apply. It shows nobody in particular.
+
 cutout.bin
   MODNet by Zhanghan Ke et al., https://github.com/ZHKKKe/MODNet, from the ONNX
   export at https://huggingface.co/Xenova/modnet. Apache-2.0
