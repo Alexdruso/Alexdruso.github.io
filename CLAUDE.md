@@ -147,10 +147,10 @@ gitignored.
   `add-study-note` skill (`.claude/skills/add-study-note/`) scaffolds and
   screenshots notes.
 - **HINT**: `/hint/` turns a clip of one person into a 3D person you can move, in the browser.
-  `docs/src/scripts/hint/`: `see.js` (video frames, cut-out, pose, via onnxruntime-web
-  from a CDN), `body.js` (the MHR body model: skeleton, skinning, shape), `avatar.js`
-  (splats on that body, moved out to the clothes and hair by the outlines in the clip, starting
-  colours, training schedule), `trainer.js` + `shaders.js`
+  `docs/src/scripts/hint/`: `see.js` (video frames, pose, and a cut-out that keeps only what is near the posed body, via
+  onnxruntime-web from a CDN), `body.js` (the MHR body model: skeleton, skinning, shape), `avatar.js`
+  (splats on that body, moved out to the clothes and hair by the outlines in the clip, the light
+  of each frame, starting colours, training schedule), `trainer.js` + `shaders.js`
   (WebGPU Gaussian-splat trainer with hand-derived gradients, pose correction and the
   left-right symmetry prior), `moves.js` (moves and camera), `maker.js` (clip to person, clip
   to motion; no page code), `person.js` (a finished person as data; saving in IndexedDB),

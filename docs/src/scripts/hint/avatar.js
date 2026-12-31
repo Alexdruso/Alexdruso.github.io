@@ -18,16 +18,17 @@ function random(seed) {
 const average = (lists) => lists[0].map((_, i) => lists.reduce((sum, l) => sum + l[i], 0) / lists.length);
 
 /** Solves a small symmetric system by elimination. */
-function solve3(A, b) {
+function solve(A, b) {
   const m = A.map((row, i) => [...row, b[i]]);
-  for (let i = 0; i < 3; i++) {
-    for (let r = 0; r < 3; r++) {
+  const size = b.length;
+  for (let i = 0; i < size; i++) {
+    for (let r = 0; r < size; r++) {
       if (r === i) continue;
       const f = m[r][i] / m[i][i];
-      for (let c = i; c < 4; c++) m[r][c] -= f * m[i][c];
+      for (let c = i; c <= size; c++) m[r][c] -= f * m[i][c];
     }
   }
-  return m.map((row, i) => row[3] / row[i]);
+  return m.map((row, i) => row[size] / row[i]);
 }
 
 /** Where the body must stand so that its points (camera axes, metres) fall on the rays seen in the picture. */
@@ -45,7 +46,7 @@ function place(points, rays) {
       }
     }
   }
-  return solve3(A, b);
+  return solve(A, b);
 }
 
 /**
@@ -70,6 +71,49 @@ export function assemble(body, looks, known) {
     return { state, move, bones: body.matrices(state, move), pivots: pivots(body, state, move) };
   });
   return { rest, shape, proportions, frames };
+}
+
+/** How far from the bare body clothes and hair may be, in metres. Hands and feet have little on them, and touch other things. */
+const LOOSE = { hand: 0.03, foot: 0.04, forearm: 0.07, head: 0.12, other: 0.14 };
+const WRISTS = [41, 77], ELBOWS = [40, 76], NECK = 110;
+
+/** The body of one look in the picture: its box, and points (x, y, reach), all in pixels. */
+export function figure(body, look, focal, width, height) {
+  const { rest, frames: [{ bones }] } = assemble(body, [look]);
+  body.areas ??= areas(body);
+  const list = body.areas.vertices;
+  const posed = body.pose(rest, bones, list);
+  const points = new Float32Array(list.length * 3);
+  const box = [1e9, 1e9, -1e9, -1e9];
+  list.forEach((v, i) => {
+    const k = focal / posed[v * 3 + 2];
+    const x = posed[v * 3] * k + width / 2, y = posed[v * 3 + 1] * k + height / 2;
+    points.set([x, y, body.areas.loose[i] * k], i * 3);
+    box[0] = Math.min(box[0], x); box[1] = Math.min(box[1], y);
+    box[2] = Math.max(box[2], x); box[3] = Math.max(box[3], y);
+  });
+  return { box, points };
+}
+
+/** Whether a joint is one of these or hangs from one. */
+function under(body, j, tops) {
+  for (let a = j; a !== 255; a = body.parents[a]) if (tops.includes(a)) return true;
+  return false;
+}
+
+/** Every fourth point of the surface, and how loose clothes may be there. */
+function areas(body) {
+  let floor = 1e9;
+  for (let v = 0; v < body.vertices; v++) floor = Math.min(floor, body.base[v * 3 + 1]);
+  const vertices = Array.from({ length: Math.floor(body.vertices / 4) }, (_, i) => i * 4);
+  const loose = vertices.map((v) => {
+    const j = body.joints[v * 4];
+    if (body.base[v * 3 + 1] < floor + 9) return LOOSE.foot;
+    if (under(body, j, WRISTS)) return LOOSE.hand;
+    if (under(body, j, ELBOWS)) return LOOSE.forearm;
+    return under(body, j, [NECK]) ? LOOSE.head : LOOSE.other;
+  });
+  return { vertices, loose };
 }
 
 function pivots(body, state, move) {
@@ -161,7 +205,8 @@ export function seed(body, rest, count, density = () => 1) {
     put(i, corners, bary, false, size);
     put(i + 1, corners.map((v) => body.mirror[v]), bary, true, size);
   }
-  return { params, skin, normals };
+  const arm = Uint8Array.from({ length: count }, (_, i) => Number(under(body, skin[i * 2] & 255, ELBOWS)));
+  return { params, skin, normals, arm };
 }
 
 /** Every splat that lands in the picture: centre in camera axes, normal, and pixel (not rounded). */
@@ -187,6 +232,9 @@ function project({ params, skin, normals }, bones, c) {
   return found;
 }
 
+/** How close to a forearm or hand the outline of the rest cannot be trusted, in metres. */
+const ARM_ROOM = 0.1;
+
 /**
  * Dresses the body: moves the splats' starting places from the bare skin out to the
  * clothes and the hair (or in, where the body model is too wide). Where the surface
@@ -196,31 +244,37 @@ function project({ params, skin, normals }, bones, c) {
  * Returns how far each splat moved along its normal, in metres.
  */
 export function dress(seeds, frames, targets, { rounds = 3, most = 0.2, edge = 0.35, near = 0.02, looks = 20 } = {}) {
-  const { params, skin, normals } = seeds;
+  const { params, skin, normals, arm } = seeds;
   const count = params.length / 16;
   const moved = new Float32Array(count);
   // Neighbouring frames show nearly the same outline, so some of them are enough.
   const every = Math.max(1, frames.length / looks);
   const chosen = Array.from({ length: Math.min(looks, frames.length) }, (_, k) => Math.floor(k * every));
   for (let round = 0; round < rounds; round++) {
-    const sum = new Float64Array(count), weight = new Float64Array(count);
+    const found = [];
     for (const f of chosen) {
       const { bones } = frames[f];
       const { pixels, camera: c } = targets[f];
       const splats = project(seeds, bones, c);
-      const body = new Uint8Array(c.width * c.height);
+      const body = new Uint8Array(c.width * c.height), arms = new Uint8Array(c.width * c.height);
       const r = c.height / 110;
-      for (const { u, v } of splats) {
+      const disc = (out, u, v, r) => {
         for (let y = Math.max(0, Math.ceil(v - r)); y <= Math.min(c.height - 1, v + r); y++) {
           const w = Math.sqrt(r * r - (y - v) ** 2);
-          body.fill(1, y * c.width + Math.max(0, Math.ceil(u - w)), y * c.width + Math.min(c.width, Math.floor(u + w) + 1));
+          out.fill(1, y * c.width + Math.max(0, Math.ceil(u - w)), y * c.width + Math.max(0, Math.min(c.width, Math.floor(u + w) + 1)));
         }
+      };
+      for (const { i, p, u, v } of splats) {
+        disc(body, u, v, r);
+        if (arm[i] && i % 8 === 0) disc(arms, u, v, (ARM_ROOM * c.fx) / p[2]);
       }
       const drawn = (u, v) => u >= 0 && v >= 0 && u < c.width && v < c.height && body[Math.round(v) * c.width + Math.round(u)];
       const inside = (u, v) => u >= 0 && v >= 0 && u < c.width && v < c.height && pixels[(v | 0) * c.width + (u | 0)] >>> 24 > 127;
       const parts = new Map();
       for (const { i, p, n, u, v, facing } of splats) {
         if (Math.abs(facing) > edge) continue;
+        // An arm in front of the chest or next to the hip hides where the clothes end.
+        if (!arm[i] && arms[(v | 0) * c.width + (u | 0)]) continue;
         const long = Math.hypot(n[0], n[1]);
         const x = n[0] / long, y = n[1] / long;
         const pixel = p[2] / c.fx;
@@ -255,10 +309,20 @@ export function dress(seeds, frames, targets, { rounds = 3, most = 0.2, edge = 0
         }
         const det = xx * yy - xy * xy;
         const tx = (dx * yy - dy * xy) / det, ty = (dy * xx - dx * xy) / det;
-        for (const [i, d, x, y, w] of list) { sum[i] += w * (d - tx * x - ty * y); weight[i] += w; }
+        for (const [i, d, x, y, w] of list) found.push([i, d - tx * x - ty * y, w]);
       }
     }
-    const off = smooth(seeds, sum, weight, near);
+    // Frames that disagree with the others lose their say: a wrong pose, or something that is not the person.
+    let off = null;
+    for (let pass = 0; pass < 3; pass++) {
+      const sum = new Float64Array(count), weight = new Float64Array(count);
+      for (const [i, d, w] of found) {
+        const k = off ? w / (1 + ((d - off[i]) / 0.015) ** 2) ** 2 : w;
+        sum[i] += k * d;
+        weight[i] += k;
+      }
+      off = smooth(seeds, sum, weight, near);
+    }
     for (let i = 0; i < count; i++) {
       const to = Math.max(-most / 2, Math.min(most, moved[i] + off[i]));
       for (let k = 0; k < 3; k++) params[i * 16 + k] += (to - moved[i]) * normals[i * 3 + k];
@@ -299,45 +363,97 @@ function smooth({ params, normals }, sum, weight, near) {
   return out;
 }
 
+/** The splats each picture shows from the front, with the ones hidden behind others left out. */
+function* visible(seeds, bones, { pixels, camera: c }) {
+  // A coarse depth image keeps the far arm from taking the colour of the body in front of it.
+  const wide = Math.ceil(c.width / 8);
+  const near = new Float32Array(wide * Math.ceil(c.height / 8)).fill(1e9);
+  const splats = project(seeds, bones, c);
+  const cell = ({ u, v }) => (v >> 3) * wide + (u >> 3);
+  for (const s of splats) near[cell(s)] = Math.min(near[cell(s)], s.p[2]);
+  for (const s of splats) {
+    if (s.facing <= 0.25 || s.p[2] > near[cell(s)] + 0.08) continue;
+    const rgba = pixels[(s.v | 0) * c.width + (s.u | 0)];
+    if (rgba >>> 24 >= 230) yield { ...s, color: [rgba & 255, (rgba >>> 8) & 255, (rgba >>> 16) & 255] };
+  }
+}
+
+/** What the shader multiplies with the numbers of the light, for a direction in camera axes. */
+const directions = ([x, y, z]) => [1, x, y, z, x * y, y * z, z * x, x * x - y * y, 3 * z * z - 1];
+
+/**
+ * The light in every frame. Somebody who turns next to a window has one bright side, and it is
+ * another side in every picture. A splat has one colour, so without this the training would
+ * imitate the change with tilted and layered splats, which look like a rough, streaky surface.
+ *
+ * Brightness (as a logarithm) = the splat's own + the light's, where the light depends on the
+ * direction the splat faces: one light for the clip, and a simpler correction for each frame.
+ * Both sides are estimated in turns.
+ */
+export function lights(seeds, frames, targets, { rounds = 12, samples = 4000 } = {}) {
+  const count = seeds.params.length / 16;
+  // Pairs, evenly spread.
+  const step = Math.max(1, Math.round(count / samples));
+  const some = Array.from({ length: Math.floor(count / step) }, (_, k) => k * step);
+  const take = (list, size, of) => { const out = new list.constructor(some.length * size); some.forEach((i, k) => out.set(of(i), k * size)); return out; };
+  const few = {
+    params: take(seeds.params, 16, (i) => seeds.params.subarray(i * 16, i * 16 + 16)),
+    skin: take(seeds.skin, 2, (i) => seeds.skin.subarray(i * 2, i * 2 + 2)),
+    normals: take(seeds.normals, 3, (i) => seeds.normals.subarray(i * 3, i * 3 + 3)),
+  };
+  const looks = frames.map(({ bones }, f) => Array.from(visible(few, bones, targets[f]), ({ i, n, facing, color }) => ({
+    i, y: directions(n), w: facing * Math.min(1, (color[0] + color[1] + color[2]) / 120), log: color.map((c) => Math.log((c + 4) / 255)),
+  })));
+  const out = new Float32Array(frames.length * 36);
+  const total = looks.reduce((s, l) => s + l.length, 0);
+  if (!total) return out;
+  for (let c = 0; c < 3; c++) {
+    const clip = new Float64Array(9), each = looks.map(() => new Float64Array(4));
+    const light = (y, f) => { let s = 0; for (let k = 0; k < 9; k++) s += y[k] * clip[k]; for (let k = 0; k < 4; k++) s += y[k] * each[f][k]; return s; };
+    const own = new Float64Array(some.length);
+    for (let round = 0; round < rounds; round++) {
+      const sum = new Float64Array(some.length), weight = new Float64Array(some.length);
+      looks.forEach((l, f) => l.forEach(({ i, y, w, log }) => { sum[i] += w * (log[c] - light(y, f)); weight[i] += w; }));
+      for (let i = 0; i < own.length; i++) own[i] = weight[i] ? sum[i] / weight[i] : 0;
+      // Least squares for the light, with a little pull to none; far-off samples (shadows, wrong matches) count less.
+      const solveFor = (size, lists, rest, ridge) => {
+        const A = Array.from({ length: size }, () => new Float64Array(size)), b = new Float64Array(size);
+        for (const [l, f] of lists) for (const { i, y, w, log } of l) {
+          const r = log[c] - own[i] - rest(y, f), k = w / (1 + ((log[c] - own[i] - light(y, f)) / 0.3) ** 2);
+          for (let p = 0; p < size; p++) { b[p] += k * y[p] * r; for (let q = 0; q < size; q++) A[p][q] += k * y[p] * y[q]; }
+        }
+        for (let p = 0; p < size; p++) A[p][p] += ridge;
+        return solve(A, b);
+      };
+      clip.set(solveFor(9, looks.map((l, f) => [l, f]), (y, f) => y[0] * each[f][0] + y[1] * each[f][1] + y[2] * each[f][2] + y[3] * each[f][3], total * 0.002));
+      looks.forEach((l, f) => { if (l.length > 50) each[f].set(solveFor(4, [[l, f]], (y) => y.reduce((s, v, k) => s + v * clip[k], 0), l.length * 0.02)); });
+    }
+    each.forEach((e, f) => { for (let k = 0; k < 9; k++) out[(f * 9 + k) * 4 + c] = clip[k] + (k < 4 ? e[k] : 0); });
+    // The colours are meant for the average light on what the camera saw, not for darkness.
+    let mean = 0, all = 0;
+    looks.forEach((l, f) => l.forEach(({ y, w }) => { mean += w * light(y, f); all += w; }));
+    for (let f = 0; f < frames.length; f++) out[f * 36 + c] -= mean / all;
+  }
+  return out;
+}
+
 /**
  * Starting colours: the average of what each splat covers in the pictures that see
  * it from the front. With `mirror`, a side that was not filmed takes its twin's.
  * Returns which splats were filmed.
  */
-export function paint(seeds, frames, targets, mirror = true) {
-  const { params, skin, normals } = seeds;
+export function paint(seeds, frames, targets, mirror = true, light = null) {
+  const { params } = seeds;
   const count = params.length / 16;
   const sum = new Float64Array(count * 4);
-  const m = new Float32Array(12);
   frames.forEach(({ bones }, f) => {
-    const { pixels, camera: c } = targets[f];
-    // A coarse depth image keeps the far arm from taking the colour of the body in front of it.
-    const near = new Float32Array(Math.ceil(c.width / 8) * Math.ceil(c.height / 8)).fill(1e9);
-    const seen = [];
-    for (let i = 0; i < count; i++) {
-      m.fill(0);
-      for (let k = 0; k < 4; k++) {
-        const w = ((skin[i * 2 + 1] >>> (8 * k)) & 255) / 255;
-        if (!w) continue;
-        const b = ((skin[i * 2] >>> (8 * k)) & 255) * 12;
-        for (let e = 0; e < 12; e++) m[e] += w * bones[b + e];
+    for (const { i, n, facing, color } of visible(seeds, bones, targets[f])) {
+      const weight = facing * facing, y = light && directions(n);
+      for (let c = 0; c < 3; c++) {
+        let s = 0;
+        if (light) for (let k = 0; k < 9; k++) s += y[k] * light[(f * 9 + k) * 4 + c];
+        sum[i * 4 + c] += weight * Math.min(255, color[c] * Math.exp(-Math.max(-1.2, Math.min(1.2, s))));
       }
-      const dot = (r, x, y, z) => m[r * 4] * x + m[r * 4 + 1] * y + m[r * 4 + 2] * z;
-      const x = params[i * 16], y = params[i * 16 + 1], z = params[i * 16 + 2];
-      const p = [0, 1, 2].map((r) => dot(r, x, y, z) + m[r * 4 + 3]);
-      const n = [0, 1, 2].map((r) => dot(r, normals[i * 3], normals[i * 3 + 1], normals[i * 3 + 2]));
-      const u = Math.floor((p[0] / p[2]) * c.fx + c.cx), v = Math.floor((p[1] / p[2]) * c.fy + c.cy);
-      if (u < 0 || v < 0 || u >= c.width || v >= c.height) continue;
-      const cell = (v >> 3) * Math.ceil(c.width / 8) + (u >> 3);
-      near[cell] = Math.min(near[cell], p[2]);
-      const facing = -(n[0] * p[0] + n[1] * p[1] + n[2] * p[2]) / (Math.hypot(...p) * (Math.hypot(...n) || 1));
-      if (facing > 0.25) seen.push([i, cell, p[2], pixels[v * c.width + u], facing * facing]);
-    }
-    for (const [i, cell, depth, rgba, weight] of seen) {
-      if (depth > near[cell] + 0.08 || rgba >>> 24 < 230) continue;
-      sum[i * 4] += weight * (rgba & 255);
-      sum[i * 4 + 1] += weight * ((rgba >>> 8) & 255);
-      sum[i * 4 + 2] += weight * ((rgba >>> 16) & 255);
       sum[i * 4 + 3] += weight;
     }
   });
@@ -392,7 +508,9 @@ export async function prepare(device, body, person, targets, { splats = 24000, s
   });
   const seeds = seed(body, person.rest, splats);
   dress(seeds, person.frames, targets);
-  const seen = paint(seeds, person.frames, targets, mirror);
+  const light = lights(seeds, person.frames, targets);
+  trainer.setLights(light);
+  const seen = paint(seeds, person.frames, targets, mirror, light);
   trainer.setSplats(seeds);
   return { trainer, views, skin: seeds.skin, seen, filmed: seen.reduce((a, b) => a + b, 0) / splats };
 }
@@ -418,7 +536,8 @@ export function schedule(n, steps, views, order, options = {}) {
   const view = views[order[n % order.length]];
   return {
     ...(t < 0.3 ? view.small : view.full), bg: Math.random(),
-    lrPos: 6e-4 * fall, lrScale: 0.02 * fall, lrRot: 0.01 * fall, lrColor: 0.02 * fall, lrOpacity: 0.05 * fall,
+    // Low rates: no two frames agree fully, and splats free to turn, thin out and move would show it as streaks.
+    lrPos: 1.5e-4 * fall, lrScale: 0.01 * fall, lrRot: 0.002 * fall, lrColor: 0.005 * fall, lrOpacity: 0.01 * fall,
     lrTurn: 0.006 * fall, lrMove: 0.004 * fall, symmetry: 0.05, leash: 0.1, ...options,
   };
 }

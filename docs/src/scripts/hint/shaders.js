@@ -70,6 +70,22 @@ fn geometry(i: u32) -> Geo {
 }
 `;
 
+/** Numbers that describe the light of one frame, each for red, green and blue. */
+export const LIGHTS = 9;
+
+/** How bright a splat is in this frame, from which way it faces the camera's surroundings. All zeros: as it is. */
+const LIGHT = /* wgsl */ `
+fn lit(i: u32, g: Geo) -> vec3f {
+  let r = normals[i].xyz;
+  let n = normalize(vec3f(dot(g.l0, r), dot(g.l1, r), dot(g.l2, r)) + vec3f(0.0, 0.0, -1e-4));
+  let o = u.frame * ${LIGHTS}u;
+  let s = lights[o].xyz + lights[o + 1u].xyz * n.x + lights[o + 2u].xyz * n.y + lights[o + 3u].xyz * n.z
+    + lights[o + 4u].xyz * n.x * n.y + lights[o + 5u].xyz * n.y * n.z + lights[o + 6u].xyz * n.z * n.x
+    + lights[o + 7u].xyz * (n.x * n.x - n.y * n.y) + lights[o + 8u].xyz * (3.0 * n.z * n.z - 1.0);
+  return exp(clamp(s, vec3f(-1.2), vec3f(1.2)));
+}
+`;
+
 /** Pass 1: skin and project every splat, and count how many land in each tile. */
 export const project = /* wgsl */ `${COMMON}
 @group(0) @binding(1) var<storage, read> params: array<vec4f>;
@@ -77,7 +93,10 @@ export const project = /* wgsl */ `${COMMON}
 @group(0) @binding(3) var<storage, read> bones: array<vec4f>;
 @group(0) @binding(4) var<storage, read_write> splats: array<Splat2D>;
 @group(0) @binding(5) var<storage, read_write> counts: array<atomic<u32>>;
+@group(0) @binding(6) var<storage, read> normals: array<vec4f>;
+@group(0) @binding(7) var<storage, read> lights: array<vec4f>;
 ${GEOMETRY}
+${LIGHT}
 @compute @workgroup_size(64) fn main(@builtin(global_invocation_id) id: vec3u) {
   let i = id.x;
   if (i >= u.n) { return; }
@@ -93,7 +112,7 @@ ${GEOMETRY}
     if (all(mean + ext > vec2f(0)) && all(mean - ext < vec2f(u.size))) {
       out.a = vec4f(mean, ext);
       out.b = vec4f(yy * inv, -xy * inv, xx * inv, 0.99 / (1.0 + exp(-params[i * 4u].w)));
-      out.c = vec4f(params[i * 4u + 3u].xyz, g.pc.z);
+      out.c = vec4f(params[i * 4u + 3u].xyz * lit(i, g), g.pc.z);
       let lo = vec2u(max(mean - ext, vec2f(0)) / 8.0);
       let hi = min(vec2u(max(mean + ext, vec2f(0)) / 8.0), u.tiles - 1u);
       for (var y = lo.y; y <= hi.y; y++) { for (var x = lo.x; x <= hi.x; x++) {
@@ -344,8 +363,11 @@ export const update = /* wgsl */ `${COMMON}
 @group(0) @binding(4) var<storage, read> grads: array<i32>;
 @group(0) @binding(5) var<storage, read_write> moments: array<vec4f>;
 @group(0) @binding(6) var<storage, read_write> anchors: array<vec4f>; // where the splat started, how much it was seen
+@group(0) @binding(7) var<storage, read> normals: array<vec4f>;
+@group(0) @binding(8) var<storage, read> lights: array<vec4f>;
 ${GEOMETRY}
 ${BACKWARD}
+${LIGHT}
 fn adam(at: u32, g: vec4f, lr: vec4f, trust: f32) {
   let m = 0.9 * moments[at * 2u] + 0.1 * g;
   let v = 0.99 * moments[at * 2u + 1u] + 0.01 * g * g;
@@ -381,7 +403,7 @@ fn learn(i: u32) -> f32 {
   adam(i * 4u, vec4f(gPos, a[5] * 0.99 * o * (1.0 - o)), vec4f(vec3f(u.lrPos), u.lrOpacity), sure);
   adam(i * 4u + 1u, vec4f(b.scale, 0.0), vec4f(u.lrScale), sure);
   adam(i * 4u + 2u, gq, vec4f(u.lrRot), sure);
-  adam(i * 4u + 3u, vec4f(c, 0.0), vec4f(u.lrColor), sure);
+  adam(i * 4u + 3u, vec4f(c * lit(i, g), 0.0), vec4f(u.lrColor), sure);
   params[i * 4u + 1u] = clamp(params[i * 4u + 1u], vec4f(u.minScale), vec4f(u.maxScale));
   return sure;
 }
@@ -439,7 +461,8 @@ fn adam(at: u32, g: vec3f, lr: f32) -> vec3f {
   let m = 0.8 * drift[at].xyz + 0.2 * g;
   let v = 0.95 * drift[at + 1u].xyz + 0.05 * g * g;
   var step = -lr * (m / (1.0 - pow(0.8, count))) / (sqrt(v / (1.0 - pow(0.95, count))) + 1e-3);
-  step -= 0.03 * drift[at + 2u].xyz;
+  // In step with the learning rate, or the pose would slide back as the rate falls.
+  step -= 2.0 * lr * drift[at + 2u].xyz;
   drift[at] = vec4f(m, count); drift[at + 1u] = vec4f(v, 0.0);
   drift[at + 2u] += vec4f(step, 0.0);
   return step;

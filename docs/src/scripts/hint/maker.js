@@ -2,7 +2,7 @@
 // No page code in here: `tell` reports what is going on.
 import { createDevice } from './trainer.js';
 import { Body } from './body.js';
-import { angles, assemble, corrected, learn, prepare, steady } from './avatar.js';
+import { angles, assemble, corrected, figure, learn, prepare, steady } from './avatar.js';
 import { download, loadEyes, openVideo } from './see.js';
 import { rig } from './moves.js';
 
@@ -55,6 +55,7 @@ export class Maker {
       ]);
       this.eyes = eyes;
       this.body = new Body(table.buffer, about);
+      eyes.figure = (look, ...camera) => figure(this.body, look, ...camera);
       this.loadSeconds = round((now() - began) / 1000);
     })().catch((error) => { this.loading = null; throw error; }));
   }

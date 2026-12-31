@@ -11,6 +11,8 @@ const CUT_SIZE = 512;
 const FOCAL = 0.72;
 /** The pose network wants a square 1.2 times the person's box. */
 const ROOM = 1.2;
+/** The square to cut out, over the longer side of the bare body: room for hair and clothes. */
+const CUT_ROOM = 1.25;
 
 const wait = (target, event, ms, what) => new Promise((resolve, reject) => {
   const timer = setTimeout(() => done(new Error(what)), ms);
@@ -188,6 +190,27 @@ export function person(mask, width, height, before) {
   return { mask: keep, box: best.box, area: best.size };
 }
 
+/**
+ * Which pixels of a cut-out may belong to the person: those near enough to the body,
+ * where each point (x, y, how far clothes may reach) has its own idea of near.
+ */
+function reach(points, left, top, k, n) {
+  const allowed = new Uint8Array(n * n), bare = new Uint8Array(n * n);
+  const disc = (out, x, y, r) => {
+    for (let v = Math.max(0, Math.ceil(y - r)); v <= Math.min(n - 1, y + r); v++) {
+      const w = Math.sqrt(r * r - (y - v) ** 2);
+      const from = Math.max(0, Math.ceil(x - w)), to = Math.min(n, Math.floor(x + w) + 1);
+      if (from < to) out.fill(1, v * n + from, v * n + to);
+    }
+  };
+  for (let p = 0; p < points.length; p += 3) {
+    const x = (points[p] - left) * k, y = (points[p + 1] - top) * k;
+    disc(allowed, x, y, points[p + 2] * k);
+    disc(bare, x, y, 3);
+  }
+  return { allowed, area: bare.reduce((a, b) => a + b, 0) };
+}
+
 class Eyes {
   constructor(ort, pose, cutter, spare) {
     Object.assign(this, { ort, pose, cutter, spare, onProcessor: false, checked: false, searches: 0, cutDifference: null, spent: { cut: 0, pose: 0 }, box: null });
@@ -225,48 +248,20 @@ class Eyes {
     return sure;
   }
 
-  /** The cut-out in a square around a box, `room` times its longer side; in picture pixels. */
-  async #closer(canvas, around, room) {
-    const side = room * Math.max(around[2] - around[0], around[3] - around[1]);
-    const left = (around[0] + around[2] - side) / 2, top = (around[1] + around[3] - side) / 2;
-    const n = CUT_SIZE;
-    const found = person(await this.#cut(canvas, [left, top, side, side], n, n), n, n, [n * 0.15, n * 0.15, n * 0.85, n * 0.85]);
-    if (!found) return null;
-    const [x0, y0, x1, y1] = found.box.map((v) => (v * side) / n);
-    const box = [left + x0, top + y0, left + x1, top + y1];
-    // Cut by the square, not by the edge of the picture.
-    const touching = (x0 <= 2 && left > 0) || (y0 <= 2 && top > 0)
-      || (x1 >= side - 2 && left + side < canvas.width) || (y1 >= side - 2 && top + side < canvas.height);
-    return { mask: found.mask, box, square: [left, top, side], touching };
+  /** The person's box from the cut-out of the whole picture: rough, and only needed until the body is known. */
+  async #search(canvas) {
+    const { width: W, height: H } = canvas;
+    const k = CUT_SIZE / Math.max(W, H);
+    const w = Math.round((W * k) / 32) * 32, h = Math.round((H * k) / 32) * 32;
+    const far = person(await this.#cut(canvas, [0, 0, W, H], w, h), w, h);
+    this.searches++;
+    return far && [far.box[0] * W / w, far.box[1] * H / h, far.box[2] * W / w, far.box[3] * H / h];
   }
 
-  /**
-   * One look at the person. Null when nobody was found.
-   * @param {OffscreenCanvas} canvas
-   * @param {{width:number, height:number}} [size] of the training picture; without it only the pose is returned
-   */
-  async look(canvas, size) {
-    const { width: W, height: H } = canvas;
-    // Around the previous place first; the whole picture only at the start or when that fails.
-    const before = this.box;
-    let near = before && await this.#closer(canvas, before, 1.4);
-    const tall = (box) => Math.max(box[2] - box[0], box[3] - box[1]);
-    if (!near || near.touching || Math.abs(Math.log(tall(near.box) / tall(before))) > 0.4) {
-      const k = CUT_SIZE / Math.max(W, H);
-      const w = Math.round((W * k) / 32) * 32, h = Math.round((H * k) / 32) * 32;
-      const sx = W / w, sy = H / h;
-      const far = person(await this.#cut(canvas, [0, 0, W, H], w, h), w, h,
-        before && [before[0] / sx, before[1] / sy, before[2] / sx, before[3] / sy]);
-      this.searches++;
-      if (!far) return null;
-      near = await this.#closer(canvas, [far.box[0] * sx, far.box[1] * sy, far.box[2] * sx, far.box[3] * sy], 1.2);
-      if (!near) return null;
-    }
-    const { box, square: [left, top, side] } = near;
-    const s = side / CUT_SIZE;
-    this.box = box;
-
+  /** The pose of whoever fills the box. */
+  async #posed(canvas, box) {
     const began = performance.now();
+    const { width: W, height: H } = canvas;
     const focal = FOCAL * Math.hypot(W, H);
     const cx = (box[0] + box[2]) / 2, cy = (box[1] + box[3]) / 2, long = Math.max(box[2] - box[0], box[3] - box[1]);
     const square = [cx - (long * ROOM) / 2, cy - (long * ROOM) / 2, long * ROOM, long * ROOM];
@@ -282,11 +277,52 @@ class Eyes {
       rays[p * 2] = (cx + (flat[(p + 5) * 2] * long * ROOM) / 2 - W / 2) / focal;
       rays[p * 2 + 1] = (cy + (flat[(p + 5) * 2 + 1] * long * ROOM) / 2 - H / 2) / focal;
     }
-    return {
-      pose: Float32Array.from(out.mhr_params.data), shape: Float32Array.from(out.shape_params.data), rays,
-      cropped: box[1] <= 2 || box[3] >= H - 2 || box[0] <= 2 || box[2] >= W - 2,
-      ...(size && crop(canvas, near.mask, [left, top, s], box, focal, size)),
-    };
+    return { pose: Float32Array.from(out.mhr_params.data), shape: Float32Array.from(out.shape_params.data), rays };
+  }
+
+  /**
+   * One look at the person. Null when nobody was found.
+   *
+   * The body leads: its pose says where to cut, and what the cut-out may keep. A
+   * cut-out alone also keeps a rug, or somebody at the back who seems to touch a hand.
+   * @param {OffscreenCanvas} canvas
+   * @param {{width:number, height:number}} [size] of the training picture; without it only the pose is returned
+   */
+  async look(canvas, size) {
+    const { width: W, height: H } = canvas;
+    const focal = FOCAL * Math.hypot(W, H);
+    // From where the person was in the frame before; from a search of the whole picture if that fails.
+    for (let attempt = this.box ? 0 : 1; attempt < 2; attempt++) {
+      let box = attempt ? await this.#search(canvas) : this.box;
+      if (!box) break;
+      let seen, body;
+      // The first box may hold more than the person. The body found in it gives a better one.
+      for (let round = 0; round < 3; round++) {
+        seen = await this.#posed(canvas, box);
+        body = this.figure(seen, focal, W, H);
+        const long = Math.max(body.box[2] - body.box[0], body.box[3] - body.box[1]);
+        const off = Math.max(...box.map((v, k) => Math.abs(v - body.box[k]))) / long;
+        ({ box } = body);
+        if (off < 0.08) break;
+      }
+      const side = CUT_ROOM * Math.max(box[2] - box[0], box[3] - box[1]);
+      const left = (box[0] + box[2] - side) / 2, top = (box[1] + box[3] - side) / 2;
+      const n = CUT_SIZE, k = n / side;
+      const mask = Float32Array.from(await this.#cut(canvas, [left, top, side, side], n, n));
+      const { allowed, area } = reach(body.points, left, top, k, n);
+      for (let i = 0; i < mask.length; i++) if (!allowed[i]) mask[i] = 0;
+      const found = person(mask, n, n, box.map((v, e) => (v - (e % 2 ? top : left)) * k));
+      if (!found || found.area < area * 0.5) continue;
+      this.box = box;
+      const outer = found.box.map((v, e) => v / k + (e % 2 ? top : left));
+      return {
+        ...seen,
+        cropped: box[1] < -0.01 * H || box[3] > 1.01 * H || box[0] < -0.01 * W || box[2] > 1.01 * W,
+        ...(size && crop(canvas, found.mask, [left, top, 1 / k], outer, focal, size)),
+      };
+    }
+    this.box = null;
+    return null;
   }
 
   async close() {

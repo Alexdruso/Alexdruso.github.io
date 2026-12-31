@@ -64,6 +64,8 @@ export class SplatTrainer {
       targets: buf(this.o.targetPixels * 4),
       grads: buf((o.count * S.GRADS_PER_SPLAT + 1) * 4),
       anchors: buf(o.count * 16),
+      normals: buf(o.count * 16),
+      lights: buf(o.frames * S.LIGHTS * 16),
       ...(o.parents && {
         parents: buf(o.bones * 4),
         pivots: buf(o.frames * o.bones * 16),
@@ -106,13 +108,13 @@ export class SplatTrainer {
     const train = this.o.targetPixels > 0;
     const joints = train && this.o.parents;
     [this.project, this.prefix, this.fill, this.sort, this.render, this.train, this.update, this.twist, this.articulate] = await Promise.all([
-      make('project', S.project, [[b.params, 'r'], [b.skin, 'r'], [b.bones, 'r'], [b.splats, 'w'], [b.counts, 'w']]),
+      make('project', S.project, [[b.params, 'r'], [b.skin, 'r'], [b.bones, 'r'], [b.splats, 'w'], [b.counts, 'w'], [b.normals, 'r'], [b.lights, 'r']]),
       make('prefix', S.prefix, [[b.counts, 'w'], [b.tileInfo, 'w'], [b.indirect, 'w']]),
       make('fill', S.fill, [[b.splats, 'r'], [b.counts, 'w'], [b.tileInfo, 'r'], [b.entries, 'w']]),
       make('sort', S.sort, [[b.tileInfo, 'r'], [b.entries, 'w']]),
       make('render', S.raster({ train: false }), shared),
       train && make('train', S.raster({ train: true }), [...shared, [b.targets, 'r'], [b.grads, 'w']]),
-      train && make('update', S.update, [[b.params, 'w'], [b.skin, 'r'], [b.bones, 'r'], [b.grads, 'r'], [b.moments, 'w'], [b.anchors, 'w']]),
+      train && make('update', S.update, [[b.params, 'w'], [b.skin, 'r'], [b.bones, 'r'], [b.grads, 'r'], [b.moments, 'w'], [b.anchors, 'w'], [b.normals, 'r'], [b.lights, 'r']]),
       joints && make('twist', S.twist, [[b.params, 'r'], [b.skin, 'r'], [b.bones, 'r'], [b.grads, 'r'], [b.pivots, 'r'], [b.pulls, 'w']]),
       joints && make('articulate', S.articulate, [[b.bones, 'w'], [b.pivots, 'w'], [b.pulls, 'w'], [b.drift, 'w'], [b.parents, 'r']]),
     ]);
@@ -120,12 +122,17 @@ export class SplatTrainer {
     return this;
   }
 
-  setSplats({ params, skin }) {
+  setSplats({ params, skin, normals }) {
     this.device.queue.writeBuffer(this.b.params, 0, params);
     this.device.queue.writeBuffer(this.b.skin, 0, skin);
     const anchors = new Float32Array(this.o.count * 4);
     for (let i = 0; i < this.o.count; i++) anchors.set(params.subarray(i * 16, i * 16 + 3), i * 4);
     this.device.queue.writeBuffer(this.b.anchors, 0, anchors);
+    if (normals) {
+      const padded = new Float32Array(this.o.count * 4);
+      for (let i = 0; i < this.o.count; i++) padded.set(normals.subarray(i * 3, i * 3 + 3), i * 4);
+      this.device.queue.writeBuffer(this.b.normals, 0, padded);
+    }
     const e = this.device.createCommandEncoder();
     e.clearBuffer(this.b.moments);
     this.device.queue.submit([e.finish()]);
@@ -134,6 +141,11 @@ export class SplatTrainer {
 
   setBones(data, frame = 0) {
     this.device.queue.writeBuffer(this.b.bones, frame * this.o.bones * 48, data);
+  }
+
+  /** The light of all frames, from `lights` in avatar.js. A frame without light shows the plain colours. */
+  setLights(data) {
+    this.device.queue.writeBuffer(this.b.lights, 0, data);
   }
 
   /** Joint positions (x, y, z, 1 if it may turn) that go with the bones of one frame. */
