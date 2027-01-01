@@ -68,14 +68,24 @@ export class Maker {
     return () => { if (mine !== this.run) throw new Stopped(); };
   }
 
+  /**
+   * Opens a clip. Called before anything is waited for, while the browser still sees the visitor's
+   * tap: an iPhone may refuse to play it later. Whoever calls this has to close it.
+   */
+  #open(file, ...how) {
+    const url = URL.createObjectURL(file);
+    const opened = openVideo(url, ...how);
+    opened.catch(() => {}); // reported when somebody waits for it
+    return { opened, close: () => { opened.then((clip) => clip.close(), () => {}).finally(() => URL.revokeObjectURL(url)); } };
+  }
+
   /** Finds the person in evenly spaced frames of a clip. */
-  async #look(file, many, size, alive, tell) {
+  async #look({ opened, close }, size, alive, tell) {
     const { eyes } = this;
     Object.assign(eyes, { box: null, spent: { cut: 0, pose: 0 }, searches: 0 });
-    const url = URL.createObjectURL(file);
-    let clip;
     try {
-      clip = await openVideo(url, many);
+      const clip = await opened.catch((error) => { alive(); throw error; });
+      alive();
       const looks = [];
       let reading = 0, cropped = 0;
       for (let i = 0; i < clip.count; i++) {
@@ -97,8 +107,7 @@ export class Maker {
       if (looks.length < Math.min(8, n / 2)) throw new Error('There was no person to find in enough of this video. One person, head to feet in the picture, works best.');
       return { looks, seconds: clip.duration };
     } finally {
-      clip?.close();
-      URL.revokeObjectURL(url);
+      close();
     }
   }
 
@@ -121,11 +130,12 @@ export class Maker {
    */
   async make(file, tell, enough = () => false) {
     const { report, size } = this;
-    const alive = await this.#begin('person', tell);
+    const clip = this.#open(file, () => size.frames);
+    const alive = await this.#begin('person', tell).catch((error) => { clip.close(); throw error; });
     const device = await this.device();
     const began = now();
     const took = (name, from) => { report[name] = round((now() - from) / 1000, 2); };
-    const { looks, seconds } = await this.#look(file, () => size.frames, size, alive, tell);
+    const { looks, seconds } = await this.#look(clip, size, alive, tell);
     took('seeSeconds', began);
 
     tell({ step: 'prepare', share: 0 });
@@ -167,10 +177,10 @@ export class Maker {
 
   /** The motion of the person in a clip, for the body of the given person. */
   async copy(file, { shape, proportions }, tell) {
-    const alive = await this.#begin('motion', tell);
+    const clip = this.#open(file, (s) => Math.max(5, Math.min(this.size.copy, Math.round(s * COPY_RATE))));
+    const alive = await this.#begin('motion', tell).catch((error) => { clip.close(); throw error; });
     const began = now();
-    const { copy } = this.size;
-    const { looks, seconds } = await this.#look(file, (s) => Math.max(5, Math.min(copy, Math.round(s * COPY_RATE))), null, alive, tell);
+    const { looks, seconds } = await this.#look(clip, null, alive, tell);
     const { frames } = assemble(this.body, looks, { shape, proportions });
     this.report.totalSeconds = round((now() - began) / 1000);
     return { seconds, frames: steady(frames) };

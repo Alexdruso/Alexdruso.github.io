@@ -35,15 +35,30 @@ const wait = (target, event, ms, what) => new Promise((resolve, reject) => {
 export async function openVideo(url, many) {
   const video = document.createElement('video');
   Object.assign(video, { muted: true, playsInline: true, preload: 'auto', src: url });
-  const broken = 'This browser could not open that video.';
-  if (video.readyState < 2) await wait(video, 'loadeddata', 20000, broken);
+  // An iPhone loads no pictures of a video until it plays, and may skip one that is not on the page.
+  video.style.cssText = 'position:fixed;left:0;top:0;width:1px;height:1px;opacity:0.01;pointer-events:none';
+  video.setAttribute('aria-hidden', 'true');
+  document.body.append(video);
+  const close = () => { video.removeAttribute('src'); video.load(); video.remove(); };
+  let refused = '';
+  video.play().catch((error) => { refused = error.name; });
+  /** Waits for an event; a failure says what state the video was in. */
+  const until = (event, ms, what) => wait(video, event, ms, what).catch((error) => {
+    const { readyState, networkState, currentTime, videoWidth, videoHeight } = video;
+    error.video = { waitedFor: event, readyState, networkState, currentTime, size: [videoWidth, videoHeight], code: video.error?.code, refused };
+    close();
+    throw error;
+  });
+  const broken = 'This browser could not open that video. On an iPhone, turn off Low Power Mode and try again.';
+  if (video.readyState < 2) await until('loadeddata', 30000, broken);
+  video.pause();
   if (!Number.isFinite(video.duration)) {
     // Clips recorded in a browser carry no length; seeking far past the end reveals it.
     video.currentTime = 1e7;
-    await wait(video, 'seeked', 10000, broken);
+    await until('seeked', 20000, broken);
   }
   const { duration, videoWidth, videoHeight } = video;
-  if (!videoWidth || !duration) throw new Error(broken);
+  if (!videoWidth || !duration) { close(); throw new Error(broken); }
   const count = many(duration);
   const scale = Math.min(1, 1280 / Math.max(videoWidth, videoHeight));
   const width = Math.round(videoWidth * scale), height = Math.round(videoHeight * scale);
@@ -53,13 +68,19 @@ export async function openVideo(url, many) {
       const time = Math.min(duration - 0.01, (duration * (i + 0.5)) / count);
       if (Math.abs(video.currentTime - time) > 1e-4) {
         video.currentTime = time;
-        await wait(video, 'seeked', 10000, 'The video stopped before its end.');
+        await until('seeked', 20000, 'The video stopped before its end.');
       }
       const canvas = new OffscreenCanvas(width, height);
-      canvas.getContext('2d', { willReadFrequently: true }).drawImage(video, 0, 0, width, height);
+      const c = canvas.getContext('2d', { willReadFrequently: true });
+      // The picture can arrive a little after the event; until then nothing is drawn.
+      for (let tries = 0; tries < 20; tries++) {
+        c.drawImage(video, 0, 0, width, height);
+        if (c.getImageData(width >> 1, height >> 1, 1, 1).data[3]) break;
+        await new Promise((r) => setTimeout(r, 50));
+      }
       return canvas;
     },
-    close() { video.removeAttribute('src'); video.load(); },
+    close,
   };
 }
 

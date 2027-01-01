@@ -205,7 +205,9 @@ export function mount(root, assets) {
     } catch (error) {
       if (error instanceof Stopped) return; // somebody else is in charge of the page now
       working = false;
-      maker.report.error = String(error?.stack ?? error).slice(0, 600);
+      // Safari leaves the message out of the stack.
+      maker.report.error = `${error?.name}: ${error?.message} ${error?.stack ?? ''}`.slice(0, 600);
+      if (error?.video) maker.report.video = error.video;
       numbers();
       $('[data-why]').textContent = error?.message ?? String(error);
       caption('');
