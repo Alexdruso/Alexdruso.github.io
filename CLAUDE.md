@@ -47,7 +47,7 @@ only package manager is npm (in `docs/`).
     │   │   ├── study-notes.astro    # "/study-notes/" index with canvas thumbnails
     │   │   ├── [slug].astro         # one page per study note, at /slug/
     │   │   ├── cv.astro             # embeds the generated CV PDF in an <iframe>
-    │   │   ├── game.astro           # "/game/" — Snake + Q-learning agents (one learns from your play)
+    │   │   ├── game.astro           # "/game/" — Snake + a Q-learning agent
     │   │   ├── 404.astro
     │   │   └── search.json.ts, feed.xml.ts, sitemap.xml.ts, robots.txt.ts
     │   └── styles/          # style.scss (+ _reset, _variables, _highlights),
