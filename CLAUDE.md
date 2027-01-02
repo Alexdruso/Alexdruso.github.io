@@ -143,7 +143,10 @@ gitignored.
   `YYYY-MM-DD-slug.html`; it is served at `/slug/` and appears on `/study-notes/`,
   in the search palette, the feed and the sitemap automatically. **Before writing
   or editing one, read `docs/src/notes/CLAUDE.md`** — it is the authoritative
-  design-system and interactivity guide for these notes (see below). The
+  design-system and interactivity guide for these notes (see below).
+  Its link-preview picture is `docs/static/images/cards/<slug>.jpg`, made from the title and the
+  thumbnail sketch by `.claude/skills/add-study-note/cards.mjs`: run that again after changing
+  either. Without one, links show the portrait. The
   `add-study-note` skill (`.claude/skills/add-study-note/`) scaffolds and
   screenshots notes.
 - **HINT**: `/hint/` turns a clip of one person into a 3D person you can move, in the browser.

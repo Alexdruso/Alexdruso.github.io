@@ -102,6 +102,18 @@ This builds the site and writes three PNGs to
 mode is dark (not a light page on a dark frame), and the note is listed on the index.
 Re-run after edits; pass `--no-build` to re-screenshot without rebuilding.
 
+## Link-preview card
+
+Links to a note on X, LinkedIn or chat apps show `docs/static/images/cards/<slug>.jpg`, built from
+the note's title and its thumbnail sketch on `/study-notes/`. Add the sketch first (the `sketches`
+map in `docs/src/pages/study-notes.astro`), then make the card, look at it and commit it:
+
+```bash
+(cd docs && npm run build) && node .claude/skills/add-study-note/cards.mjs my-topic   # no slug: every note
+```
+
+Run it again when the title or sketch changes. `CHROME_PATH` picks another Chrome.
+
 ## Preview (human path)
 
 ```bash

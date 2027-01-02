@@ -102,6 +102,44 @@ import { notes, formatDate } from '../lib/notes';
       ctx.strokeStyle = t.grid;
       ctx.beginPath(); ctx.moveTo(w / 2, 12); ctx.lineTo(w / 2, h - 12); ctx.stroke();
     },
+    /* The snake, one turn away from its food. */
+    'q-learning': function (ctx, w, h, t) {
+      var cell = 20, ox = w / 2 - 4 * cell, oy = h / 2 - 3.5 * cell;
+      var body = [[0, 5], [1, 5], [2, 5], [2, 4], [2, 3], [3, 3], [4, 3], [5, 3]];
+      function at(p) { return [ox + p[0] * cell, oy + p[1] * cell]; }
+      ctx.strokeStyle = t.muted; ctx.lineWidth = 1;
+      ctx.strokeRect(ox - cell, oy, 10 * cell, 7 * cell);
+      ctx.fillStyle = t.accent;
+      for (var i = 0; i < body.length; i++) {
+        var p = at(body[i]);
+        ctx.globalAlpha = 0.35 + 0.65 * i / (body.length - 1);
+        ctx.fillRect(p[0] + 1, p[1] + 1, cell - 2, cell - 2);
+      }
+      ctx.globalAlpha = 1;
+      var food = at([7, 1]), head = at([5, 3]);
+      ctx.fillStyle = t.strong;
+      ctx.beginPath(); ctx.arc(food[0] + cell / 2, food[1] + cell / 2, 7, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = t.strong; ctx.lineWidth = 1.5; ctx.setLineDash([4, 4]);
+      ctx.beginPath(); ctx.moveTo(head[0] + cell, head[1]); ctx.lineTo(food[0] + 4, food[1] + cell - 4); ctx.stroke();
+      ctx.setLineDash([]);
+    },
+    /* A fitted line whose error band widens away from the data. */
+    'bayesian-linear': function (ctx, w, h, t) {
+      var line = function (u) { return 0.2 + 0.6 * u; };
+      var band = function (u) { return 0.05 + 0.9 * (u - 0.42) * (u - 0.42); };
+      var X = function (u) { return 34 + u * (w - 68); }, Y = function (v) { return h - 34 - v * (h - 68); };
+      ctx.fillStyle = t.soft;
+      ctx.beginPath();
+      for (var i = 0; i <= 60; i++) ctx.lineTo(X(i / 60), Y(line(i / 60) + band(i / 60)));
+      for (var j = 60; j >= 0; j--) ctx.lineTo(X(j / 60), Y(line(j / 60) - band(j / 60)));
+      ctx.fill();
+      ctx.strokeStyle = t.accent; ctx.lineWidth = 2.5;
+      plot(ctx, w, h, line, 0, 1, 34);
+      ctx.fillStyle = t.strong;
+      [[0.24, 0.05], [0.31, -0.05], [0.37, 0.03], [0.43, -0.03], [0.48, 0.06], [0.55, -0.04], [0.61, 0.02]].forEach(function (p) {
+        ctx.beginPath(); ctx.arc(X(p[0]), Y(line(p[0]) + p[1]), 4, 0, Math.PI * 2); ctx.fill();
+      });
+    },
     /* An induction head: mass on the stripe one step after each earlier match,
        plus the attention sink in column 0. */
     'attention-heads': function (ctx, w, h, t) {
@@ -172,12 +210,6 @@ import { notes, formatDate } from '../lib/notes';
       ctx.beginPath();
       ctx.arc(36 + xb * (w - 72), h - 36 - yb * (h - 72) - 7, 7, 0, Math.PI * 2);
       ctx.fill();
-      ctx.strokeStyle = t.muted; ctx.setLineDash([4, 4]); ctx.lineWidth = 1.5;
-      ctx.beginPath();
-      ctx.moveTo(36 + 0.42 * (w - 72), 40);
-      ctx.lineTo(36 + 0.62 * (w - 72), 40);
-      ctx.stroke();
-      ctx.setLineDash([]);
     },
     'mdp': function (ctx, w, h, t) {
       var cols = 5, rows = 3, cell = Math.min(w / (cols + 1), h / (rows + 0.8));
@@ -234,9 +266,8 @@ import { notes, formatDate } from '../lib/notes';
       plot(ctx, w, h, function (u) { return Math.max(u - K, 0) * 1.4 + 0.06; }, 0, 1, 34);
       ctx.strokeStyle = t.accent; ctx.lineWidth = 2.5;
       plot(ctx, w, h, function (u) {
-        var payoff = Math.max(u - K, 0) * 1.4;
-        var tv = 0.34 * Math.exp(-(u - K) * (u - K) / 0.09);
-        return payoff + tv + 0.06;
+        // Always above the payoff and convex, like a real call before expiry.
+        return 1.4 * 0.11 * Math.log(1 + Math.exp((u - K) / 0.11)) + 0.06;
       }, 0, 1, 34);
       ctx.strokeStyle = t.strong; ctx.setLineDash([4, 4]); ctx.lineWidth = 1.5;
       var xk = 34 + K * (w - 68);
@@ -312,8 +343,8 @@ import { notes, formatDate } from '../lib/notes';
         }
       }
       ctx.strokeStyle = t.strong; ctx.lineWidth = 2.5;
-      ctx.beginPath(); ctx.moveTo(50, 24); ctx.lineTo(w - 60, 24); ctx.lineTo(w - 68, 18); ctx.stroke();
-      ctx.beginPath(); ctx.moveTo(50, h - 24); ctx.lineTo(w - 60, h - 24); ctx.lineTo(w - 68, h - 18); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(50, 24); ctx.lineTo(w - 60, 24); ctx.moveTo(w - 68, 18); ctx.lineTo(w - 60, 24); ctx.lineTo(w - 68, 30); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(50, h - 24); ctx.lineTo(w - 60, h - 24); ctx.moveTo(w - 68, h - 30); ctx.lineTo(w - 60, h - 24); ctx.lineTo(w - 68, h - 18); ctx.stroke();
     },
     /* A message-passing neighbourhood: one centre node pulling from its
        neighbours, with the rest of the graph drawn quietly behind it. */
@@ -326,7 +357,7 @@ import { notes, formatDate } from '../lib/notes';
       }
       for (i = 0; i < 5; i++) {
         a = -Math.PI / 2 + (i + 0.5) / 5 * Math.PI * 2;
-        outer.push([cx + Math.cos(a) * R * 2.35, cy + Math.sin(a) * R * 1.75]);
+        outer.push([cx + Math.cos(a) * R * 2.35, cy + Math.sin(a) * R * 1.25]);
       }
       ctx.strokeStyle = t.grid; ctx.lineWidth = 1.5;
       for (i = 0; i < 5; i++) {
