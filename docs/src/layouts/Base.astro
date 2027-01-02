@@ -13,10 +13,12 @@ interface Props {
   title?: string;
   excerpt?: string;
   article?: boolean;
+  /** Picture for link previews, see Meta.astro. */
+  card?: { src: string; alt: string };
   /** The home page: full-width sections, and the name only in its own heading. */
   home?: boolean;
 }
-const { title, excerpt, article, home } = Astro.props;
+const { title, excerpt, article, card, home } = Astro.props;
 const path = Astro.url.pathname;
 ---
 <!DOCTYPE html>
@@ -37,7 +39,7 @@ const path = Astro.url.pathname;
     </script>
     <title>{title ? `${title} – ${SITE.name}` : SITE.name}</title>
 
-    <Meta title={title} excerpt={excerpt} article={article} />
+    <Meta title={title} excerpt={excerpt} article={article} card={card} />
 
     <link rel="alternate" type="application/atom+xml" title={`${SITE.name} - ${SITE.description}`} href="/feed.xml" />
     <link rel="preconnect" href="https://fonts.googleapis.com">

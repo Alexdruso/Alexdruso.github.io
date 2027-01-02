@@ -157,7 +157,8 @@ gitignored.
   `stage.js` (canvas, floor ring, dragging), `page.js` (screens, switched by the URL hash).
   `/hint/?quick` is a tiny run that only checks that every part works. The first screen's
   person is `figure.bin`, drawn by `scripts/hint/make_figure.mjs`; its still is
-  `static/images/hint-figure.webp`. `/hint/bench/` (unlinked, `noindex`) times a device with a
+  `static/images/hint-figure.webp`, and the link preview is `static/images/hint-card.jpg` (the `card`
+  prop of `Base.astro`; other pages preview with the portrait). `/hint/bench/` (unlinked, `noindex`) times a device with a
   synthetic person (`figure.js`); `/hint/try/` only redirects. Browsers keep the model files:
   change `KEEP` in `see.js` whenever one of them changes. The networks are in `docs/static/hint-models/`, made by the
   `docs/scripts/hint/convert_*.py` scripts. Its `*.bin` files are in **Git LFS**, so the CI

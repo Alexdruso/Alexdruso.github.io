@@ -6,8 +6,10 @@ interface Props {
   title?: string;
   excerpt?: string;
   article?: boolean;
+  /** Wide picture (1200 x 630) for link previews; without one they show the portrait. */
+  card?: { src: string; alt: string };
 }
-const { title, excerpt, article = false } = Astro.props;
+const { title, excerpt, article = false, card } = Astro.props;
 const url = absoluteUrl(Astro.url.pathname);
 const description = excerpt ? stripHtml(excerpt) : SITE.description;
 ---
@@ -16,8 +18,11 @@ const description = excerpt ? stripHtml(excerpt) : SITE.description;
 <link rel="canonical" href={url} />
 <meta property="og:url" content={url} />
 <meta property="og:type" content={article ? 'article' : 'website'} />
-<meta property="og:image" content={absoluteUrl(SITE.avatar)} />
-<meta name="twitter:card" content="summary" />
+<meta property="og:image" content={absoluteUrl(card?.src ?? SITE.avatar)} />
+{card && <meta property="og:image:width" content="1200" />}
+{card && <meta property="og:image:height" content="630" />}
+{card && <meta property="og:image:alt" content={card.alt} />}
+<meta name="twitter:card" content={card ? 'summary_large_image' : 'summary'} />
 <meta property="og:description" content={description} />
 {title && <meta property="og:title" content={title} />}
 {title && <meta property="twitter:title" content={title} />}
